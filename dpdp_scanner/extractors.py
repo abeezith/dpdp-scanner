@@ -82,11 +82,15 @@ def col_letter(idx: int) -> str:  # 0 -> A
 def _cell_str(v) -> str:
     if v is None:
         return ""
-    if isinstance(v, float) and v.is_integer():
-        v = int(v)
+    if isinstance(v, float):
+        if v.is_integer():
+            v = int(v)
+        else:
+            return f"{v:.4f}".rstrip("0").rstrip(".")  # 41.67361234567891 -> 41.6736
     return str(v).strip()
 
 
+_NAME_ID = re.compile(r"\(\s*[A-Za-z]{0,4}\d{4,}\s*\)\s*$")
 IDENTIFYING = {"Name", "Mobile", "Email", "Aadhaar", "Aadhaar VID", "PAN", "Voter ID", "Passport",
                "Driving licence", "Ration card", "ABHA number", "ABHA address", "Health ID", "Employee ID",
                "Bank account", "UAN / PF", "ESIC", "Date of birth", "Card number", "UPI ID", "User ID"}
@@ -117,6 +121,7 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
     col_counts: dict[int, int] = {}
     known: dict[int, int] = {}
     minors: dict[int, int] = {}
+    embedded_ids: dict[int, int] = {}
     first_row = last_row = None
     for r, row in enumerate(rows):
         if r >= max_rows:
@@ -147,6 +152,8 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
                     known[c] = known.get(c, 0) + 1
                 if header_types[c] in ("Age", "Date of birth") and is_minor(header_types[c], v):
                     minors[c] = minors.get(c, 0) + 1
+                if header_types[c] == "Name" and _NAME_ID.search(v):
+                    embedded_ids[c] = embedded_ids.get(c, 0) + 1
             starts.append(pos)
             meta.append((ref(r, c), group_of(c)))
             parts.append(v)
@@ -177,6 +184,11 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
             yield ColumnHit(t, loc, group_of(c), n, header[c] if header else "")
             if minors.get(c):
                 yield ColumnHit("Child (under 18)", loc, group_of(c), minors[c], header[c] if header else "")
+            if embedded_ids.get(c):  # "Beneficiary Name (ID)": the ID in brackets is personal data too
+                h = norm_header(header[c]) if header else ""
+                idt = "Health ID" if re.search(r"beneficiar|patient|pregnan|\bpw\b|mother|rch", h, re.I) \
+                    else "Employee ID"
+                yield ColumnHit(idt, loc, f"{group_of(c)}#id", embedded_ids[c], header[c] if header else "")
 
 
 def _decode(data: bytes) -> str:

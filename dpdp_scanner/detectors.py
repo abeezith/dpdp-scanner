@@ -607,6 +607,8 @@ def detect(text: str) -> list[Match]:
             val = m.group("val").strip()
             if len(val) < 1:
                 continue
+            if ptype == "Age" and re.match(r"\s*(?:years?|yrs?)?\s*(?:-|–|to|and)\s*\d", t[m.end("val"):m.end("val") + 12], F):
+                continue  # "age 15-19 years": an age band in an indicator, not a person's age
             if ptype in ("User ID", "Device ID"):
                 between = t[m.end("label"):m.start("val")]
                 if not re.search(r"[:=]", between) or not re.search(r"[\d._@\-]", val):
@@ -702,18 +704,19 @@ def _resolve_overlaps(ms: list[Match]) -> list[Match]:
 
 HEADER_RULES = [
     ("Aadhaar", r"aadha+r|adhar|\buid\b|uidai|(?<![\u0900-\u097F])आधार(?![\u0900-\u097F])"),
-    ("ABHA number", r"\babha\b|health ?id|(?<![\u0900-\u097F])आभा(?![\u0900-\u097F])"),
+    ("ABHA number", r"\babha ?(?:id|no|number)?\b|health ?id|(?<![\u0900-\u097F])आभा(?![\u0900-\u097F])"),
     ("PAN", r"\bpan\b|pan ?(?:no|number|card)"),
     ("Voter ID", r"voter|\bepic\b|(?<![\u0900-\u097F])मतदाता(?![\u0900-\u097F])"),
     ("Passport", r"passport"),
     ("Driving licence", r"driving|\bdl ?no"),
-    ("Ration card", r"ration"),
+    ("Ration card", r"\bration"),
     ("Employee ID", r"(?:asha|ashwin|anm|aww|cho|worker|facilitator|volunteer|staff|emp(?:loyee)?) ?(?:id|code|no)\b"),
     ("Health ID", r"uhid|nikshay|\brch\b|mcts|patient ?(?:id|no)|beneficiary ?(?:id|no)|mother ?id|\bpw ?id|mcp ?card|ecr ?(?:id|no)"),
     ("Health data", r"diagnos|disease|illness|condition|\bhiv\b|\btb\b|pregnan|disabilit|\blmp\b|\bedd\b|"
                     r"blood ?pressure|\bbp\b|\bhb\b|ha?emoglobin|\bhrp\b|high ?risk|\banc\b|\bpnc\b|delivery|"
                     r"gestation|trimester|\btt ?\d?\b|\bifa\b|still ?birth|abortion|miscarriage|caesarean|"
-                    r"\bc-?section|birth ?weight|immuni[sz]|vaccin|syphilis|hbsag|\bvdrl\b|"
+                    r"\bc-?section|birth ?weight|immuni[sz]|vaccin|syphilis|hbsag|\bvdrl\b|treatment|complication|"
+                    r"referr|systolic|diastolic|categori[sz]ation ?\( ?mild|"
                     r"(?<![\u0900-\u097F])प्रसव|(?<![\u0900-\u097F])गर्भ|(?<![\u0900-\u097F])रोग(?![\u0900-\u097F])|(?<![\u0900-\u097F])बीमारी(?![\u0900-\u097F])|(?<![\u0900-\u097F])निदान(?![\u0900-\u097F])"),
     ("Mobile", r"mobile|\bmob\b|phone|contact ?(?:no|number)|whatsapp|(?<![\u0900-\u097F])मोबाइल(?![\u0900-\u097F])|(?<![\u0900-\u097F])फोन(?![\u0900-\u097F])|(?<![\u0900-\u097F])संपर्क(?![\u0900-\u097F])"),
     ("Email", r"e-?mail|(?<![\u0900-\u097F])ईमेल(?![\u0900-\u097F])"),
@@ -745,7 +748,7 @@ HEADER_NOT_NAME = re.compile(
     r"bank|branch|state|scheme|product|item|course|program|field|sheet|table|team|host|server|"
     r"domain|user ?name|brand|device|document|folder|event|place|city|town|tehsil|taluka|gram|"
     r"panchayat|ward|cent(?:re|er)|\bphc\b|\bchc\b|\bawc\b|anganwadi|department|dept|division|unit|"
-    r"vendor|supplier|month|indicator|activity|जिला|ब्लॉक|गांव|ग्राम|विद्यालय|संस्था|योजना|केंद्र", F)
+    r"vendor|supplier|month|indicator|activity|\bhwc\b|\bhfr\b|facility|data item|जिला|ब्लॉक|गांव|ग्राम|विद्यालय|संस्था|योजना|केंद्र", F)
 
 
 # A "... Name" column is personal only when the qualifier is a person.
@@ -770,11 +773,18 @@ def norm_header(header) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[_.]+", " ", str(header or ""))).strip()
 
 
+AGGREGATE_HEADER = re.compile(r"\bcount\b|\btotal\b|number of|\bno\. of|%|percent|\brate\b|ratio|coverage|"
+                              r"achiev|\bach\b|target|increment|change|\bsum of|\bavg|average|with age \d", F)
+ROLE_HEADER = re.compile(r"^(?:cho|anm|asha|aww|aa|mpw|chw|ashwin|cho name|asha / u-asha name)$", F)
+
+
 def weak_name_header(header: str) -> bool:
     """'X Name' / 'Name of X' with an unknown qualifier: a person only if the values are names."""
     h = norm_header(header)
+    if ROLE_HEADER.match(h):
+        return True  # a column headed just "CHO" or "ASHA" usually lists the workers' names
     return bool((re.match(r"^name of\b", h, F) or re.search(r"\bname$", h, F)) and len(h.split()) <= 6
-                and not HEADER_NOT_NAME.search(h))
+                and not HEADER_NOT_NAME.search(h) and not AGGREGATE_HEADER.search(h))
 
 
 def classify_header(header: str) -> str | None:
@@ -783,6 +793,7 @@ def classify_header(header: str) -> str | None:
         return None
     if PERSON_NAME_HEADER.match(h):
         return "Name"  # before other rules: "Name of Pregnant women" is a name, not health data
+    aggregate = AGGREGATE_HEADER.search(h)
     for ptype, rx in HEADER_RULES_RX:
         if rx.search(h):
             if ptype == "Name":
@@ -795,6 +806,9 @@ def classify_header(header: str) -> str | None:
                 continue  # "Dashboard Name", "Project Name" ... not a person
             if ptype == "Bank account" and re.search(r"name|branch", h, F):
                 return None
+            if aggregate and ptype in ("Health data", "Age", "Child (under 18)", "Gender", "Religion", "Caste",
+                                       "Marital status", "Address", "Mobile", "Name"):
+                return None  # "Pregnant Women Count", "PW with age 15-19 %", "Ach%": totals, not people
             return ptype
     return None
 

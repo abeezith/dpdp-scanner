@@ -264,21 +264,24 @@ def t_pw_tracker(f: Fake, d, i):
 
 def t_masha(f: Fake, d, i):
     n = f.r.randint(5, 12)
-    rows = [["Block", "ASHA Name (ID)", "ASHA ID", "Facilitator Name", "Facilitator ID", "Visits"]]
+    rows = [["Block", "Facility HFR ID", "ASHA / U-ASHA Name", "ASHWIN Id", "DUHC / ASHA Facilitator ID",
+             "Beneficiary Name (ID)", "Village"]]
     for _ in range(n):
-        aid = f.digits(6)
-        rows.append([f.r.choice(DISTRICTS), f"{f.name()} ({aid})", int(aid), f.name(), int(f.digits(5)),
-                     f.r.randint(1, 30)])
+        rows.append([f.r.choice(DISTRICTS), "IN" + f.digits(10), f.name(), "A18" + f.digits(6),
+                     "F18" + f.digits(6), f"{f.name()}  ({f.digits(11)})", f.r.choice(VILLAGES)])
     p = os.path.join(d, f"m_ASHA_{i}.xlsx")
     _xlsx(p, "m-ASHA", rows)
-    return p, {"Name": 2 * n, "Employee ID": 2 * n}
+    return p, {"Name": 2 * n, "Employee ID": 2 * n, "Health ID": n, "Address": n}
 
 
 def t_hmis(f: Fake, d, i):
-    rows = [["Indicator", "PW with age 15-19 years", "PW with Hb<7", "% ANC coverage", "Status"]]
+    rows = [["Indicator", "PW with age 15-19 years", "PW with Hb<7", "Ach%", "PW Registration",
+             "ELA vs PW Registration", "Increment%", "Status"]]
     for _ in range(f.r.randint(5, 10)):
-        rows.append([f.r.choice(["Siwan", "Maharajganj", "Goriakothi"]), f.r.randint(1, 90), f.r.randint(1, 40),
-                     f.r.random() * 100, f.r.choice(["Achieved", "Not achieved"])])
+        rows.append([f"Out of total number of NEW Pregnant Women registered with age 15-19 years",
+                     f.r.randint(1, 90), f.r.randint(1, 40), f.r.random() * 100, f.r.randint(10, 900),
+                     f.r.choice([">60% to <80%", ">80% to <100%", "<50%"]), f.r.random() * 3,
+                     f.r.choice(["Achieved", "Not achieved"])])
     p = os.path.join(d, f"HMIS_summary_{i}.xlsx")
     _xlsx(p, "Summary", rows)
     return p, {}
