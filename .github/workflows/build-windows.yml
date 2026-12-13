@@ -28,21 +28,28 @@ jobs:
       - name: Tests
         run: python -m pytest -q
 
+      - name: Read version
+        shell: pwsh
+        run: |
+          $v = python -c "import dpdp_scanner; print(dpdp_scanner.__version__)"
+          "VER=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Output "version $v"
+
       - name: Build GUI and CLI executables
         run: |
-          pyinstaller --noconfirm --onefile --windowed --name DPDP-Scanner --collect-data docx --collect-data pptx --collect-data sv_ttk --collect-all webview --add-data "dpdp_scanner/models;dpdp_scanner/models" --add-data "dpdp_scanner/ui;dpdp_scanner/ui" run_gui.py
-          pyinstaller --noconfirm --onefile --console --name dpdp-scan --collect-data docx --collect-data pptx --add-data "dpdp_scanner/models;dpdp_scanner/models" run_cli.py
+          pyinstaller --noconfirm --onefile --windowed --name DPDP-Scanner-v${{ env.VER }} --collect-data docx --collect-data pptx --collect-data sv_ttk --collect-all webview --add-data "dpdp_scanner/models;dpdp_scanner/models" --add-data "dpdp_scanner/ui;dpdp_scanner/ui" run_gui.py
+          pyinstaller --noconfirm --onefile --console --name dpdp-scan-v${{ env.VER }} --collect-data docx --collect-data pptx --add-data "dpdp_scanner/models;dpdp_scanner/models" run_cli.py
 
       - name: Package lite (no OCR)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force staging/lite | Out-Null
-          Copy-Item dist/DPDP-Scanner.exe, dist/dpdp-scan.exe staging/lite/
+          Copy-Item dist/DPDP-Scanner-v$env:VER.exe, dist/dpdp-scan-v$env:VER.exe staging/lite/
           Copy-Item config.example.json staging/lite/config.example.json
           Copy-Item docs/USER-GUIDE.md staging/lite/USER-GUIDE.md
           Copy-Item docs/PILOT.md staging/lite/PILOT.md
           Copy-Item docs/pilot-feedback.csv staging/lite/pilot-feedback.csv
-          Compress-Archive -Path staging/lite/* -DestinationPath DPDP-Scanner-lite-win64.zip -Force
+          Compress-Archive -Path staging/lite/* -DestinationPath DPDP-Scanner-v$env:VER-lite-win64.zip -Force
 
       - name: Install Tesseract OCR (for the full package)
         run: choco install tesseract --no-progress -y
@@ -61,42 +68,45 @@ jobs:
           Invoke-WebRequest https://github.com/tesseract-ocr/tessdata_fast/raw/main/eng.traineddata -OutFile "$td/eng.traineddata"
           Get-ChildItem staging/full/tesseract -Include *.html,*.pdf -Recurse | Remove-Item -ErrorAction SilentlyContinue
           & staging/full/tesseract/tesseract.exe --list-langs
-          Compress-Archive -Path staging/full/* -DestinationPath DPDP-Scanner-full-win64.zip -Force
+          Compress-Archive -Path staging/full/* -DestinationPath DPDP-Scanner-v$env:VER-full-win64.zip -Force
           Get-ChildItem *.zip | Select-Object Name, Length
 
       - name: Smoke test CLI exe
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force smoke | Out-Null
-          Start-Process -Wait -FilePath ./dist/DPDP-Scanner.exe -ArgumentList "--selftest", "$PWD\gui-selftest.txt"
+          Start-Process -Wait -FilePath ./dist/DPDP-Scanner-v$env:VER.exe -ArgumentList "--selftest", "$PWD\gui-selftest.txt"
           $g = Get-Content -Raw gui-selftest.txt
           Write-Output $g
           if ($g -notmatch "webview: yes" -or $g -notmatch "ui: yes" -or $g -notmatch "faces: yes") { Write-Error "GUI exe is missing parts"; exit 1 }
-          $self = ./dist/dpdp-scan.exe selftest | Out-String
+          $self = ./dist/dpdp-scan-v$env:VER.exe selftest | Out-String
           Write-Output $self
           if ($self -notmatch "faces: yes") { Write-Error "face detector missing in exe"; exit 1 }
           Set-Content -Encoding utf8 smoke/a.txt -Value @("Name: Ramesh Kumar", "Aadhaar: 2345 6789 0124", "मोबाइल: ९८७६५४३२१०")
           Get-Content smoke/a.txt
-          ./dist/dpdp-scan.exe scan smoke --out smoke-out
+          ./dist/dpdp-scan-v$env:VER.exe scan smoke --out smoke-out
           $csv = Get-ChildItem -Recurse smoke-out -Filter findings.csv | Select-Object -First 1
           Get-Content $csv.FullName
           $text = Get-Content -Raw $csv.FullName
           foreach ($t in @("Name", "Aadhaar", "Mobile")) { if ($text -notmatch ",$t,") { Write-Error "missing $t"; exit 1 } }
-          $bm = ./dist/dpdp-scan.exe benchmark --out bench-out | Out-String
+          $bm = ./dist/dpdp-scan-v$env:VER.exe benchmark --out bench-out | Out-String
           Write-Output $bm
           if ($bm -notmatch "recall: 100.0%  precision: 100.0%") { Write-Error "golden set accuracy dropped"; exit 1 }
 
       - uses: actions/upload-artifact@v7
         with:
-          name: DPDP-Scanner-win64
-          path: |
-            DPDP-Scanner-lite-win64.zip
-            DPDP-Scanner-full-win64.zip
+          name: DPDP-Scanner-v${{ env.VER }}-lite-win64
+          path: DPDP-Scanner-v${{ env.VER }}-lite-win64.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: DPDP-Scanner-v${{ env.VER }}-full-win64
+          path: DPDP-Scanner-v${{ env.VER }}-full-win64.zip
 
       - name: Release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            DPDP-Scanner-lite-win64.zip
-            DPDP-Scanner-full-win64.zip
+            DPDP-Scanner-v${{ env.VER }}-lite-win64.zip
+            DPDP-Scanner-v${{ env.VER }}-full-win64.zip

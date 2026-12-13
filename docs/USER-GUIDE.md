@@ -4,7 +4,7 @@ The scanner finds personal data on this laptop and lists **where** it is. It wor
 
 ## Run it
 1. Unzip the folder anywhere (for example `C:\DPDP-Scanner`). Keep the `tesseract` folder next to the program if you have the full version; it reads images and scanned PDFs.
-2. Double-click **DPDP-Scanner.exe**. If Windows SmartScreen warns, choose *More info → Run anyway* (the program is not code-signed yet).
+2. Double-click **DPDP-Scanner-v<version>.exe** (for example DPDP-Scanner-v0.6.3.exe). If Windows SmartScreen warns, choose *More info → Run anyway* (the program is not code-signed yet).
 3. **What to scan**: your user folder is already listed. Use *Add folder…* or *All drives* to change it.
 4. Press **Start scan**. You can keep working; press *Stop* any time (a report of what was scanned is still saved).
 5. When it finishes, open the **Databases** tab. Databases found on the laptop are listed there first. Tick the ones to scan and press **Scan selected databases**.

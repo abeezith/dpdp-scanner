@@ -19,11 +19,11 @@ Tell each user beforehand: the tool only reads files, changes nothing, sends not
 1. Copy the **full** zip (with OCR) to the laptop, unzip it anywhere (no install, no admin rights).
 2. Open a command prompt in that folder and run:
    ```
-   dpdp-scan.exe selftest
-   dpdp-scan.exe benchmark
+   dpdp-scan-v<version>.exe selftest
+   dpdp-scan-v<version>.exe benchmark
    ```
    `benchmark` makes 300 fake files, scans them and writes `DPDP_Benchmark_<time>\benchmark.html` in Documents\DPDP_Scans. Note **files per minute**, **recall** and **precision**.
-3. Double-click **DPDP-Scanner.exe**. Keep the user folder; leave OCR on. Note the time and press **Start scan**.
+3. Double-click **DPDP-Scanner-v<version>.exe** (for example DPDP-Scanner-v0.6.3.exe). Keep the user folder; leave OCR on. Note the time and press **Start scan**.
 4. When it finishes, open the **Databases** tab, keep the ticks, press **Scan selected databases**.
 5. Note the end time. Open the report; the **Scan speed** section at the bottom has the numbers.
 6. With the user, open 10 files from the list (pick a mix of high, medium and low risk) and mark each finding right or wrong in the feedback sheet. Then ask the user to name 2–3 files they know hold personal data and check they are listed.

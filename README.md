@@ -15,9 +15,9 @@ See [docs/SPEC.md](docs/SPEC.md) for the spec, [docs/USER-GUIDE.md](docs/USER-GU
 `dpdp-scan benchmark` creates a golden test set of 300 synthetic PF-style files (registers, staff bank lists, case notes, letters, Hindi registers, slides, ID sheets, school forms, plus decoys such as dashboards, logs and reference-number lists) with an answer key, scans them and writes `benchmark.html` with recall and precision per PII type and files per minute. No real personal data is used. Every report now also has a **Scan speed** section (CPU, RAM, files per minute by file type, slowest files).
 
 ## Download
-GitHub Actions builds two zips on every push (Actions → *Build Windows app* → artifacts) and attaches them to releases for `v*` tags:
-- `DPDP-Scanner-lite-win64.zip`: GUI + CLI, no OCR
-- `DPDP-Scanner-full-win64.zip`: plus Tesseract with English + Hindi OCR
+File names carry the version number (exe and zip). GitHub Actions builds two zips on every push (Actions → *Build Windows app* → artifacts) and attaches them to releases for `v*` tags:
+- `DPDP-Scanner-v<version>-lite-win64.zip` (e.g. v0.6.3): GUI + CLI, no OCR
+- `DPDP-Scanner-v<version>-full-win64.zip`: plus Tesseract with English + Hindi OCR
 
 ## Develop
 ```
