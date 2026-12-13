@@ -414,7 +414,19 @@ def _embedded_images(path: str, prefix: str, opt: Options):
         return
 
 
+SIGNOFF_RX = re.compile(
+    r"yours (?:sincerely|faithfully|truly)|sincerely yours|\bsd/-|\(signature\)|signature of|authori[sz]ed signatory|"
+    r"विश्वासभाजन|भवदीय|हस्ताक्षर|ह०|ह\./", re.I)
+
+
+def _signoff(text: str, where: str):
+    """A scanned letter or form with a sign-off line almost always carries a handwritten signature."""
+    if SIGNOFF_RX.search(text or ""):
+        yield media.DirectHit("Signature", where, 1, "low", "sign-off line on a scanned page; likely signed by hand")
+
+
 def _ocr_segments(text: str, where: str):
+    yield from _signoff(text, where)
     for s in _lines_segments(text):
         s.prefix = f"{where} (OCR) "
         yield s
@@ -458,6 +470,7 @@ def ext_pdf(path: str, opt: Options):
             text = ocr.image_obj_to_text(img)
             if text.strip():
                 yield Segment(text, f"page {i + 1} (OCR)")
+                yield from _signoff(text, f"page {i + 1} (scanned)")
         if len(ocr_pages) > opt.max_ocr_pages:
             yield SkipFile(f"{len(ocr_pages) - opt.max_ocr_pages} scanned pages not OCR'd (limit)")
     elif ocr_pages and len(ocr_pages) == n:

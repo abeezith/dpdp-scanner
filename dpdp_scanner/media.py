@@ -212,13 +212,26 @@ def biometric_file(path: str) -> str | None:
     return None
 
 
+def image_stats(img) -> tuple[int, float]:
+    """(unique colours, share of the 8 most common colours) on a small thumbnail.
+    Posters and infographics: few colours, big flat areas. Photos: many colours, no dominant few."""
+    import numpy as np
+    t = img.convert("RGB").copy()
+    t.thumbnail((256, 256))
+    q = (np.asarray(t) // 16).reshape(-1, 3)
+    _, counts = np.unique(q, axis=0, return_counts=True)
+    counts.sort()
+    return int(len(counts)), float(counts[-8:].sum() / counts.sum())
+
+
 def diagnose(img, label: str) -> list[str]:
     """Numbers only (no pixels): what the face and signature checks see in one image."""
     import numpy as np
     out = []
     det = _face_detector()
     w, h = img.size
-    line = f"{label}: {w}x{h}"
+    uc, top8 = image_stats(img)
+    line = f"{label}: {w}x{h} colours={uc} top8={top8:.2f}"
     if det is not None and min(w, h) >= MIN_SIDE:
         scale = min(1.0, MAX_SIDE / max(w, h))
         im = img.resize((max(1, int(w * scale)), max(1, int(h * scale)))) if scale < 1 else img
