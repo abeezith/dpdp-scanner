@@ -16,7 +16,8 @@ from dataclasses import dataclass, field
 from typing import Callable, Iterator
 from xml.etree import ElementTree as ET
 
-from . import ocr
+from . import media, ocr
+from .media import DirectHit
 from .detectors import classify_header, is_minor, known_name_token, looks_like_header_row, value_fits
 
 
@@ -330,19 +331,23 @@ def _shape_texts(shape, si, opt):
 
 
 def _embedded_images(path: str, prefix: str, opt: Options):
-    if not (opt.ocr and ocr.available()):
-        return
+    """Faces / signatures / GPS in pictures inside Word and PowerPoint files, plus OCR."""
+    do_ocr = opt.ocr and ocr.available()
     try:
         with zipfile.ZipFile(path) as z:
             names = [n for n in z.namelist() if n.startswith(prefix)
-                     and n.lower().endswith((".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"))]
-            for n in names[:opt.max_ocr_pages]:
+                     and n.lower().endswith((".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".gif", ".webp"))]
+            for n in names[:60]:
                 info = z.getinfo(n)
-                if info.file_size < 20_000:  # icons, logos
+                if info.file_size < 800 or info.file_size > 40_000_000:
                     continue
-                text = ocr.image_bytes_to_text(z.read(n), os.path.splitext(n)[1])
-                if text.strip():
-                    yield from _ocr_segments(text, f"embedded image {os.path.basename(n)}")
+                data = z.read(n)
+                where = f"embedded image {os.path.basename(n)}"
+                yield from media.analyse_image_bytes(data, where, os.path.basename(n))
+                if do_ocr and info.file_size >= 20_000:
+                    text = ocr.image_bytes_to_text(data, os.path.splitext(n)[1])
+                    if text.strip():
+                        yield from _ocr_segments(text, where)
     except zipfile.BadZipFile:
         return
 
@@ -371,6 +376,8 @@ def ext_pdf(path: str, opt: Options):
         raise
     except Exception as e:
         raise SkipFile(f"cannot open PDF ({type(e).__name__})")
+    yield from _pdf_signatures(reader)
+    yield from _pdf_images(reader, n)
     ocr_pages = []
     for i in range(n):
         try:
@@ -383,7 +390,10 @@ def ext_pdf(path: str, opt: Options):
         yield Segment(text, f"page {i + 1}")
     if ocr_pages and opt.ocr and ocr.available():
         for i in ocr_pages[:opt.max_ocr_pages]:
-            text = ocr.pdf_page_to_text(path, i)
+            img = ocr.render_pdf_page(path, i)
+            if img is None:
+                continue
+            text = ocr.image_obj_to_text(img)
             if text.strip():
                 yield Segment(text, f"page {i + 1} (OCR)")
         if len(ocr_pages) > opt.max_ocr_pages:
@@ -392,13 +402,47 @@ def ext_pdf(path: str, opt: Options):
         yield SkipFile("scanned PDF with no text layer; OCR off or not installed")
 
 
+def _pdf_signatures(reader):
+    try:
+        fields = reader.get_fields() or {}
+    except Exception:
+        return
+    signed = [k for k, f in fields.items() if f.get("/FT") == "/Sig" and f.get("/V") is not None]
+    if signed:
+        yield DirectHit("Signature", "digital signature field", len(signed), "high",
+                        f"signed PDF ({len(signed)} signature(s); certificate names the signer)")
+
+
+def _pdf_images(reader, n_pages: int, max_images: int = 40):
+    """Faces / signatures in pictures embedded in PDF pages (e.g. ID card photos)."""
+    seen = 0
+    for i in range(min(n_pages, 200)):
+        try:
+            imgs = reader.pages[i].images
+            names = list(imgs.keys()) if hasattr(imgs, "keys") else [im.name for im in imgs]
+        except Exception:
+            continue
+        for name in names:
+            if seen >= max_images:
+                return
+            try:
+                im = imgs[name]
+                data = im.data
+            except Exception:
+                continue
+            if len(data) < 800:
+                continue
+            seen += 1
+            yield from media.analyse_image_bytes(data, f"page {i + 1} image", name)
+
+
 def ext_image(path: str, opt: Options):
-    if not opt.ocr:
-        raise SkipFile("image; OCR turned off")
-    if not ocr.available():
-        raise SkipFile("image; OCR engine not installed")
-    text = ocr.image_to_text(path)
-    yield from _ocr_segments(text, "image")
+    yield from media.analyse_image_path(path)
+    if opt.ocr and ocr.available():
+        text = ocr.image_to_text(path)
+        yield from _ocr_segments(text, "image")
+    elif not media.faces_available():
+        raise SkipFile("image; OCR and face detection not available")
 
 
 # --- OpenDocument (odt / ods / odp) ---------------------------------------

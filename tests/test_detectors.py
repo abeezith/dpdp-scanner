@@ -154,9 +154,24 @@ def test_address_stops_at_next_label():
     assert ms["Address"] == "ग्राम रामपुर, जिला सीहोर" and ms["Name"] == "रमेश कुमार"
 
 
-def test_not_personal_under_dpdp():
-    # business registration and bank branch codes are not an individual's data
-    assert not types("GSTIN 27AAPFU0939F1ZV")
-    assert not types("IFSC SBIN0001234")
+def test_child_flag_only_under_18():
     assert "Child (under 18)" not in types("Age: 34")
     assert "Child (under 18)" not in types("DOB: 12/05/1985")
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("GSTIN 27AAPFU0939F1ZV", "GSTIN"),
+    ("IFSC SBIN0001234", "IFSC"),
+    ("login from 49.36.12.8", "IP address"),
+    ("MAC 3C:22:FB:1A:2B:3C", "MAC address"),
+    ("IMEI: 490154203237518", "IMEI"),
+    ("Device ID: a1b2c3d4e5f6a7b8", "Device ID"),
+    ("username: rkumar88", "User ID"),
+])
+def test_online_and_business_ids(text, expected):
+    assert expected in types(text)
+
+
+@pytest.mark.parametrize("text", ["version 1.2.3.4", "Python 3.11.9.1 build", "time 12:30:45", "127.0.0.1"])
+def test_ip_false_alarms(text):
+    assert "IP address" not in types(text)

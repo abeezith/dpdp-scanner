@@ -93,6 +93,35 @@ def image_bytes_to_text(data: bytes, suffix: str = ".png") -> str:
             pass
 
 
+def image_obj_to_text(img) -> str:
+    fd, tmp = tempfile.mkstemp(suffix=".png")
+    os.close(fd)
+    try:
+        img.convert("L").save(tmp)
+        return image_to_text(tmp)
+    except Exception:
+        return ""
+    finally:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
+def render_pdf_page(pdf_path: str, page_index: int, dpi: int = 200):
+    """Return a PIL image of one PDF page, or None."""
+    try:
+        import pypdfium2 as pdfium
+        pdf = pdfium.PdfDocument(pdf_path)
+        page = pdf[page_index]
+        img = page.render(scale=dpi / 72).to_pil()
+        page.close()
+        pdf.close()
+        return img
+    except Exception:
+        return None
+
+
 def pdf_page_to_text(pdf_path: str, page_index: int, dpi: int = 200) -> str:
     try:
         import pypdfium2 as pdfium

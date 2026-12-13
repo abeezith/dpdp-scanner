@@ -40,11 +40,13 @@ Organisation laptops hold Word files, spreadsheets, PDFs, slides, scanned images
 | Government IDs | Aadhaar (Verhoeff checksum), Aadhaar VID, PAN, Voter ID (EPIC), passport, driving licence, ration card | Pattern + checksum + context words (English and Hindi) |
 | Health | ABHA number, ABHA address, health IDs (UHID, Nikshay, RCH/MCTS, patient ID), health terms on the same line as an identifier | Format + labels |
 | Contact | Mobile (+91, 6-9 start), email, PIN code (with label), address (label) | Pattern + labels |
-| Financial | Bank account (with label or IFSC nearby), debit/credit card (Luhn), UPI ID, UAN/PF, ESIC | Pattern + checksum + labels |
+| Financial | Bank account (with label or IFSC nearby), IFSC, debit/credit card (Luhn), UPI ID, UAN/PF, ESIC | Pattern + checksum + labels |
 | Personal | Name (name lists for unlabelled First + Surname pairs; labels and honorifics: Name, Mr/Mrs/Smt/Shri, नाम, पिता का नाम, श्री, श्रीमती…), date of birth, age, gender, religion, caste, marital status | Labels in English and Hindi |
 | Employment | Employee ID, salary/CTC | Labels |
 | Children (DPDP s.9, Rule 10) | Age or date of birth under 18, in text or in Age/DOB columns | Value check; raises file risk to high |
-| Not reported | GSTIN, IFSC (business / bank branch codes, not an individual's data) | Used only as context |
+| Business / bank | GSTIN (checksum), IFSC | Reported as asked; PAN inside a GSTIN is not double-counted |
+| Online identifiers | IP address (public medium, private low), IPv6, MAC, IMEI (Luhn + label), device ID, user ID | Pattern + labels; version numbers ignored |
+| Photos and biometrics | Faces in images, Word/PPT pictures and PDF images; signature-like images; signed PDFs; GPS in photo EXIF; fingerprint/iris template files | OpenCV YuNet face detector (offline); image heuristics; file types/names |
 | Tables | Column headers such as Name, Mobile, Aadhaar, DOB, Address, नाम, मोबाइल mark the whole column | Header inference |
 | Language | Devanagari = Hindi/Marathi (scanned); Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam, Urdu = **flagged** "other language" | Unicode script ranges |
 

@@ -63,6 +63,16 @@ CATEGORIES = {
     "Marital status": "Personal",
     "Vehicle number": "Personal",
     "Child (under 18)": "Children",
+    "GSTIN": "Business",
+    "IP address": "Online identifier",
+    "MAC address": "Online identifier",
+    "IMEI": "Online identifier",
+    "Device ID": "Online identifier",
+    "User ID": "Online identifier",
+    "Photo (face)": "Photo / biometric",
+    "Signature": "Photo / biometric",
+    "Biometric": "Photo / biometric",
+    "Location (GPS in photo)": "Location",
     "Other language": "Language",
 }
 
@@ -72,7 +82,8 @@ PRIORITY = {  # higher wins when two matches overlap
     "Voter ID": 70, "Email": 70, "ABHA address": 72, "UPI ID": 71,
     "Bank account": 65, "UAN / PF": 64, "ESIC": 63, "Health ID": 62,
     "Ration card": 61, "Employee ID": 60, "Mobile": 55, "Date of birth": 50,
-    "Name": 45, "Address": 40, "Child (under 18)": 10, "Vehicle number": 35, "Salary": 34,
+    "Name": 45, "Address": 40, "Child (under 18)": 10, "IMEI": 87, "MAC address": 60,
+    "IP address": 58, "Device ID": 57, "User ID": 33, "Vehicle number": 35, "Salary": 34,
     "PIN code": 30, "Age": 20, "Gender": 20, "Religion": 20, "Caste": 20,
     "Marital status": 20,
 }
@@ -215,6 +226,10 @@ RX = {
     "card": re.compile(r"(?<![\d\w])([2-6]\d{3}(?:[ \-]?\d{4}){2}[ \-]?\d{4}(?:\d{3})?|3[47]\d{2}[ \-]?\d{6}[ \-]?\d{5})(?![\d\w])"),
     "account_num": re.compile(r"(?<![\d\w])\d{9,18}(?![\d\w])"),
     "vehicle": re.compile(r"(?<![A-Za-z0-9])([A-Z]{2})[ \-]?(\d{1,2})[ \-]?([A-Z]{1,3})[ \-]?(\d{4})(?![A-Za-z0-9])"),
+    "ipv4": re.compile(r"(?<![\d.\w])((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})(?![\d.]|\w)"),
+    "ipv6": re.compile(r"(?<![\w:])(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}(?![\w:])|(?<![\w:])(?:[0-9a-fA-F]{1,4}:){1,6}:(?:[0-9a-fA-F]{1,4}:){0,5}[0-9a-fA-F]{1,4}(?![\w:])"),
+    "mac": re.compile(r"(?<![\w:-])(?:[0-9A-Fa-f]{2}([:-]))(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}(?![\w:-])"),
+    "imei": re.compile(r"(?<![\d\w])\d{15}(?![\d\w])"),
     "pin": re.compile(r"(?<![\d\w])[1-8]\d{2} ?\d{3}(?![\d\w])"),
 }
 
@@ -252,6 +267,9 @@ LABELLED = [
     ("Health ID", r"(?:uhid|nikshay(?: id)?|ni-?kshay|rch(?: id)?|mcts(?: id)?|patient (?:id|no)|mrd no|ipd no|opd no|beneficiary (?:id|no)|लाभार्थी (?:आईडी|क्रमांक))",
      r"[A-Z0-9][A-Z0-9/\-]{3,25}", HIGH),
     ("Passport", r"(?:passport)", r"[A-Z][0-9]{7}", HIGH),
+    ("Device ID", r"(?:device ?id|android ?id|udid|advertising ?id|gaid|idfa|serial ?(?:no|number) of (?:the )?(?:device|phone|laptop))",
+     r"[A-Za-z0-9][A-Za-z0-9\-:]{7,63}", MEDIUM),
+    ("User ID", r"(?:user ?id|user ?name|username|login ?id|login ?name)", r"[A-Za-z0-9._@\-]{3,64}", LOW),
 ]
 LABELLED_RX = [
     (t, re.compile(rf"(?<![A-Za-z{DEV}])(?P<label>{lab})(?![A-Za-z{DEV}]){SEP}(?P<val>{val})", F), conf)
@@ -486,14 +504,17 @@ def detect(text: str) -> list[Match]:
         _add(out, "ABHA address", HIGH, m.start(), m.end(), m.group(0))
 
     # --- GSTIN / PAN / IFSC / EPIC / passport / DL ---
-    # GSTIN is a business registration, not an individual's data under DPDP: used only to
-    # stop the PAN inside it from being reported.
-    gst_spans = [(m.start(), m.end()) for m in RX["gstin"].finditer(t) if gstin_valid(m.group(0))]
+    gst_spans = []
+    for m in RX["gstin"].finditer(t):
+        if gstin_valid(m.group(0)):
+            gst_spans.append((m.start(), m.end()))
+            _add(out, "GSTIN", MEDIUM, m.start(), m.end(), m.group(0))
     for m in RX["pan"].finditer(t):
         if any(a <= m.start() < b for a, b in gst_spans):
             continue
         _add(out, "PAN", HIGH, m.start(), m.end(), m.group(0))
-    # IFSC is a bank branch code, not personal data: it only marks nearby account numbers.
+    for m in RX["ifsc"].finditer(t):
+        _add(out, "IFSC", MEDIUM, m.start(), m.end(), m.group(0))
     for m in RX["epic"].finditer(t):
         ctx = _ctx(low, m.start(), m.end())
         if _has(NEG_CONTEXT, ctx) and not _has(VOTER_CTX, ctx):
@@ -534,6 +555,29 @@ def detect(text: str) -> list[Match]:
         if _has(ACCOUNT_CTX, ctx) or (has_ifsc and len(t) < 400):
             _add(out, "Bank account", HIGH if _has(ACCOUNT_CTX, ctx) else MEDIUM, m.start(), m.end(), m.group(0))
 
+    # --- Online identifiers ---
+    for m in RX["ipv4"].finditer(t):
+        ip = m.group(1)
+        first = int(ip.split(".")[0])
+        if ip.startswith(("0.", "127.", "255.")) or first >= 224 or ip.endswith(".0") or ip.endswith(".255"):
+            continue
+        ctx = _ctx(low, m.start(), m.end(), 25, 5)
+        if re.search(r"version|\bver\b|\bv$|v\.?\s*$|release|build|oid|snmp|python|java|node|chrome|firefox|windows|android|ios", ctx):
+            continue
+        private = ip.startswith(("10.", "192.168.")) or re.match(r"172\.(1[6-9]|2\d|3[01])\.", ip)
+        _add(out, "IP address", LOW if private else MEDIUM, m.start(), m.end(), ip)
+    for m in RX["ipv6"].finditer(t):
+        v = m.group(0)
+        if v.count(":") >= 3 and not re.fullmatch(r"[\d:]+", v) and not v.lower().startswith(("fe80", "::1")):
+            _add(out, "IP address", LOW, m.start(), m.end(), v)
+    for m in RX["mac"].finditer(t):
+        if m.group(0).replace(m.group(1), "").strip("0").lower() not in ("", "ffffffffffff"):
+            _add(out, "MAC address", MEDIUM, m.start(), m.end(), m.group(0))
+    for m in RX["imei"].finditer(t):
+        ctx = _ctx(low, m.start(), m.end(), 30, 5)
+        if luhn_valid(m.group(0)) and ("imei" in ctx or "आईएमईआई" in ctx):
+            _add(out, "IMEI", HIGH, m.start(), m.end(), m.group(0))
+
     # --- PIN code (label only) ---
     for m in RX["pin"].finditer(t):
         if _has(PIN_CTX, _ctx(low, m.start(), m.end(), 15, 0)):
@@ -550,6 +594,10 @@ def detect(text: str) -> list[Match]:
             val = m.group("val").strip()
             if len(val) < 1:
                 continue
+            if ptype in ("User ID", "Device ID"):
+                between = t[m.end("label"):m.start("val")]
+                if not re.search(r"[:=]", between) or not re.search(r"[\d._@\-]", val):
+                    continue
             if ptype == "Address":
                 cut = re.search(rf"[\s,;]+(?:name|mobile|phone|ph|dob|age|aadhaar|email|pin|gender|"
                                 rf"नाम|मोबाइल|फोन|आधार|उम्र|आयु|लिंग|पिन)\s*[:\-–=]", val, F)
@@ -649,7 +697,13 @@ HEADER_RULES = [
     ("Address", r"address|\baddr\b|(?<![\u0900-\u097F])पता(?![\u0900-\u097F])|(?<![\u0900-\u097F])निवास(?![\u0900-\u097F])"),
     ("PIN code", r"pin ?code|\bpin\b|postal|(?<![\u0900-\u097F])पिन(?![\u0900-\u097F])"),
     ("Bank account", r"account ?(?:no|number)|\ba/?c\b|acct|bank ?account|(?<![\u0900-\u097F])खाता(?![\u0900-\u097F])"),
+    ("IFSC", r"ifsc"),
     ("UPI ID", r"\bupi\b"),
+    ("IP address", r"\bip ?(?:address|addr)?\b"),
+    ("MAC address", r"\bmac ?(?:address|id)?\b"),
+    ("IMEI", r"\bimei"),
+    ("Device ID", r"device ?id|android ?id|\budid\b|advertising ?id|\bgaid\b|\bidfa\b"),
+    ("User ID", r"user ?(?:id|name)|login ?(?:id|name)|username"),
     ("UAN / PF", r"\buan\b|\bpf\b|\bepf\b"),
     ("ESIC", r"esic"),
     ("Salary", r"salary|\bctc\b|gross|net pay|(?<![\u0900-\u097F])वेतन(?![\u0900-\u097F])|(?<![\u0900-\u097F])मानदेय(?![\u0900-\u097F])"),

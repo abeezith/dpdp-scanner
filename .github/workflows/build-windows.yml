@@ -30,8 +30,8 @@ jobs:
 
       - name: Build GUI and CLI executables
         run: |
-          pyinstaller --noconfirm --onefile --windowed --name DPDP-Scanner --collect-data docx --collect-data pptx --collect-data sv_ttk run_gui.py
-          pyinstaller --noconfirm --onefile --console --name dpdp-scan --collect-data docx --collect-data pptx run_cli.py
+          pyinstaller --noconfirm --onefile --windowed --name DPDP-Scanner --collect-data docx --collect-data pptx --collect-data sv_ttk --add-data "dpdp_scanner/models;dpdp_scanner/models" run_gui.py
+          pyinstaller --noconfirm --onefile --console --name dpdp-scan --collect-data docx --collect-data pptx --add-data "dpdp_scanner/models;dpdp_scanner/models" run_cli.py
 
       - name: Package lite (no OCR)
         shell: pwsh
@@ -66,6 +66,9 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force smoke | Out-Null
+          $self = ./dist/dpdp-scan.exe selftest | Out-String
+          Write-Output $self
+          if ($self -notmatch "faces: yes") { Write-Error "face detector missing in exe"; exit 1 }
           Set-Content -Encoding utf8 smoke/a.txt -Value @("Name: Ramesh Kumar", "Aadhaar: 2345 6789 0124", "मोबाइल: ९८७६५४३२१०")
           Get-Content smoke/a.txt
           ./dist/dpdp-scan.exe scan smoke --out smoke-out

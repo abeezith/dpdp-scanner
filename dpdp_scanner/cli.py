@@ -25,7 +25,14 @@ def main(argv=None) -> int:
     s.add_argument("--include-appdata", action="store_true")
     s.add_argument("--max-file-mb", type=int, default=cfg0["max_file_mb"])
     s.add_argument("--send", action="store_true", help="send report.json to server_url in config.json")
+    sub.add_parser("selftest", help="show which engines are available")
     a = ap.parse_args(argv)
+    if a.cmd == "selftest":
+        from . import media, ocr
+        print(f"version: {__version__}")
+        print(f"faces: {'yes' if media.faces_available() else 'no'}")
+        print(f"ocr: {'yes (' + ocr.languages() + ')' if ocr.available() else 'no'}")
+        return 0
 
     roots = all_drives() if a.all_drives else (a.paths or default_roots())
     cfg = ScanConfig(roots=roots, ocr=not a.no_ocr and cfg0["ocr"],

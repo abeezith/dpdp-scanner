@@ -11,7 +11,9 @@ from datetime import datetime
 
 from . import databases
 from .detectors import CATEGORIES, HIGH, MEDIUM, SUPPORTED_SCRIPTS, detect, script_counts
+from . import media
 from .extractors import ColumnHit, Options, Segment, SkipFile, file_type
+from .media import DirectHit
 
 MAX_DETAIL_PER_TYPE = 300
 
@@ -59,7 +61,8 @@ class FileResult:
             return "none"
         cats = {CATEGORIES.get(t, "") for t in self.counts}
         strong = any(f.confidence == HIGH for f in self.findings)
-        if self.total >= 50 or (strong and cats & {"Government ID", "Health", "Financial", "Children"}):
+        if self.total >= 50 or (strong and cats & {"Government ID", "Health", "Financial", "Children",
+                                                     "Photo / biometric"}):
             return "high"
         if strong or self.total >= 10:
             return "medium"
@@ -186,6 +189,11 @@ def analyse_segments(res: FileResult, items) -> None:
         if isinstance(item, ColumnHit):
             col_hits.append(item)
             continue
+        if isinstance(item, DirectHit):
+            res.counts[item.pii_type] = res.counts.get(item.pii_type, 0) + item.count
+            res.findings.append(FindingRow(item.pii_type, CATEGORIES.get(item.pii_type, "Other"),
+                                           item.confidence, item.location, item.note, item.count))
+            continue
         seg: Segment = item
         for k, v in script_counts(seg.text).items():
             scripts[k] = scripts.get(k, 0) + v
@@ -236,6 +244,17 @@ def analyse_segments(res: FileResult, items) -> None:
 
 def scan_file(path: str, cfg: ScanConfig) -> FileResult | None:
     ftype, fn = file_type(path)
+    bio = media.biometric_file(path)
+    if bio and not ftype:
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+        res = FileResult(path, os.path.basename(path), "Biometric data file", st.st_size,
+                         datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M"), status="flagged")
+        res.counts["Biometric"] = 1
+        res.findings.append(FindingRow("Biometric", CATEGORIES["Biometric"], "medium", "whole file", bio))
+        return res
     if not ftype:
         return None
     try:
@@ -257,6 +276,9 @@ def scan_file(path: str, cfg: ScanConfig) -> FileResult | None:
     if st.st_size == 0:
         return None
     opt = Options(ocr=cfg.ocr, max_rows=cfg.max_rows, max_ocr_pages=cfg.max_ocr_pages)
+    if bio:
+        res.counts["Biometric"] = 1
+        res.findings.append(FindingRow("Biometric", CATEGORIES["Biometric"], "low", "file name", bio))
     try:
         analyse_segments(res, fn(path, opt))
     except SkipFile as e:
@@ -323,7 +345,7 @@ class Scanner:
             if db is not None:
                 self.state.dbs.append(db)
                 continue
-            if file_type(p)[0]:
+            if file_type(p)[0] or media.biometric_file(p):
                 files.append(p)
             self.state.files_seen += 1
             if self.state.files_seen % 500 == 0:
