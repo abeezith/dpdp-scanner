@@ -98,3 +98,17 @@ def test_flat_poster_has_no_photo_faces():
     d = ImageDraw.Draw(p)
     d.ellipse((200, 200, 600, 600), fill=(240, 190, 150))
     assert image_stats(p)[1] >= 0.5 and count_faces(p) == 0
+
+
+def test_ocr_reads_rotated_scan():
+    import pytest
+    from PIL import Image, ImageDraw, ImageFont
+    from dpdp_scanner import ocr
+    if not ocr.available():
+        pytest.skip("no tesseract")
+    import glob
+    f = glob.glob("/usr/share/fonts/**/DejaVuSans.ttf", recursive=True)
+    font = ImageFont.truetype(f[0], 28) if f else None
+    im = Image.new("L", (1200, 300), 255)
+    ImageDraw.Draw(im).text((40, 40), "Sunita Devi A18123456", fill=0, font=font)
+    assert "A18123456" in ocr.image_obj_to_text(im.rotate(90, expand=True))

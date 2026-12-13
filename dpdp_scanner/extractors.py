@@ -399,7 +399,7 @@ def _embedded_images(path: str, prefix: str, opt: Options):
         with zipfile.ZipFile(path) as z:
             names = [n for n in z.namelist() if n.startswith(prefix)
                      and n.lower().endswith((".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".gif", ".webp"))]
-            for n in names[:60]:
+            for n in names[:400]:  # decks often hold 100+ pictures
                 info = z.getinfo(n)
                 if info.file_size < 800 or info.file_size > 40_000_000:
                     continue
@@ -416,7 +416,7 @@ def _embedded_images(path: str, prefix: str, opt: Options):
 
 SIGNOFF_RX = re.compile(
     r"yours (?:sincerely|faithfully|truly)|sincerely yours|\bsd/-|\(signature\)|signature of|authori[sz]ed signatory|"
-    r"copy to|copy forwarded|विश्वासभाजन|भवदीय|हस्ताक्षर|प्रतिलिपि|ह०|ह\./", re.I)
+    r"copy to|copy forwarded|विश्वास ?भाजन|विश्वासभा|भवदीय|हस्ताक्षर|प्रतिलिपि|ह०|ह\./", re.I)
 
 
 def _signoff(text: str, where: str):
@@ -464,7 +464,7 @@ def ext_pdf(path: str, opt: Options):
         yield Segment(text, f"page {i + 1}")
     if ocr_pages and opt.ocr and ocr.available():
         for i in ocr_pages[:opt.max_ocr_pages]:
-            img = ocr.render_pdf_page(path, i)
+            img = ocr.render_pdf_page(path, i, dpi=300)  # small print in scanned tables
             if img is None:
                 continue
             text = ocr.image_obj_to_text(img)

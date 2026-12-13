@@ -1,6 +1,6 @@
 [project]
 name = "dpdp-scanner"
-version = "0.6.3"
+version = "0.6.4"
 description = "Find personal data (DPDP Act 2023) on a laptop, fully offline"
 requires-python = ">=3.10"
 readme = "README.md"

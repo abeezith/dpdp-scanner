@@ -59,8 +59,12 @@ def languages() -> str:
     except Exception:
         return "eng"
     have = {l.strip() for l in out.splitlines()[1:]}
+    _HAVE_OSD[0] = "osd" in have
     langs = [l for l in ("eng", "hin") if l in have]
     return "+".join(langs) or "eng"
+
+
+_HAVE_OSD = [False]
 
 
 def available() -> bool:
@@ -72,7 +76,9 @@ def image_to_text(path: str, timeout: int = 120) -> str:
     if not exe:
         return ""
     try:
-        r = subprocess.run([exe, path, "stdout", "-l", languages(), "--psm", "3"],
+        langs = languages()
+        psm = "1" if _HAVE_OSD[0] else "3"  # 1 = detect page orientation first (rotated scans/tables)
+        r = subprocess.run([exe, path, "stdout", "-l", langs, "--psm", psm],
                            capture_output=True, timeout=timeout, env=_env(),
                            creationflags=_NO_WINDOW)
         return r.stdout.decode("utf-8", "replace")
