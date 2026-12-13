@@ -109,6 +109,9 @@ def test_ocr_reads_rotated_scan():
     import glob
     f = glob.glob("/usr/share/fonts/**/DejaVuSans.ttf", recursive=True)
     font = ImageFont.truetype(f[0], 28) if f else None
-    im = Image.new("L", (1200, 300), 255)
-    ImageDraw.Draw(im).text((40, 40), "Sunita Devi A18123456", fill=0, font=font)
+    im = Image.new("L", (1200, 500), 255)
+    d = ImageDraw.Draw(im)
+    for i, t in enumerate(["ASHA Name ASHWIN ID", "Sunita Devi A18123456", "Kamla Bai A18654321",
+                           "Rekha Kumari F18765432"]):
+        d.text((40, 40 + i * 60), t, fill=0, font=font)
     assert "A18123456" in ocr.image_obj_to_text(im.rotate(90, expand=True))
