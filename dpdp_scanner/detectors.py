@@ -6,6 +6,8 @@ GSTIN) and context words. No values leave the machine.
 from __future__ import annotations
 
 import re
+
+from . import vocab
 from dataclasses import dataclass, field
 
 from .names import FIRST_NAMES, FIRST_NAMES_HI, PLACE_WORDS, SURNAMES, SURNAMES_HI
@@ -206,7 +208,17 @@ HEALTH_TERMS = (
     "epilepsy", "stroke", "hepatitis", "kidney disease", "heart disease", "asthma", "patient", "disease", "treatment", "mental health",
     "टीबी", "क्षय", "रोग", "बीमारी", "मरीज", "रोगी", "गर्भवती", "प्रसव", "विकलांग",
     "दिव्यांग", "उपचार", "निदान",
-)
+) + vocab.ALL_HEALTH + vocab.SHORT_TERMS
+# Whole-word for short Latin terms ("bp" not in "bpl", "tb" not in "tbd"); word-start for the rest
+HEALTH_RX = re.compile("|".join(
+    rf"(?<![a-z0-9\u0900-\u097F]){re.escape(h)}" + (r"(?![a-z0-9])" if h.isascii() and len(h) <= 4 else "")
+    for h in sorted(set(HEALTH_TERMS), key=len, reverse=True)))
+_HAMLET = "|".join(re.escape(h) for h in sorted(vocab.HAMLET_TERMS, key=len, reverse=True))
+PLACE_WORD = r"(?:[A-Z][a-z]{2,}|[\u0900-\u097F]{2,})"
+HAMLET_RX = re.compile(rf"({PLACE_WORD}(?:[ \-]{PLACE_WORD})?)[ \-]?(?<![A-Za-z])(?:{_HAMLET})(?![A-Za-z\u0900-\u097F])", re.I)
+PLACE_LABEL_RX = re.compile(
+    rf"(?<![A-Za-z\u0900-\u097F])(?:{'|'.join(vocab.PLACE_LABELS)})(?![A-Za-z\u0900-\u097F])[ \t]*[:\-–.]?[ \t]*"
+    rf"({PLACE_WORD}(?:[ ]{PLACE_WORD}){{0,2}})", re.I)
 
 # --------------------------------------------------------------------------
 # Regexes
@@ -711,26 +723,29 @@ def detect(text: str) -> list[Match]:
         if x.pii_type in ("Age", "Date of birth") and is_minor(x.pii_type, x.value):
             _add(out, "Child (under 18)", HIGH, x.start, x.end, x.value)
 
-    # --- Health linkage: health term near an identifier on the same line ---
-    if out and _has(HEALTH_TERMS, low):
+    # --- Health linkage and places: a health term, village label or "<place> tola" on a line that names a person ---
+    if out:
         # a worker named in a programme story ("CHO Priya") does not make the story someone's health record
         ids = [x for x in out if x.category in ("Government ID", "Contact", "Health", "Personal")
                and not x.extra.get("role")]
         if ids:
             for line_m in re.finditer(r"[^\n]+", low):
-                line = line_m.group(0)
-                if _has(HEALTH_TERMS, f" {line} ") and any(line_m.start() <= x.start < line_m.end() for x in ids):
-                    tm = term = None
-                    for h in HEALTH_TERMS:  # first term that stands as a word ("hiv" inside "Shivam" is not)
-                        rx = rf"(?<![a-z]){re.escape(h)}" + (r"(?![a-z])" if len(h) <= 3 else "")
-                        tm = re.search(rx, line)
-                        if tm:
-                            term = h
-                            break
-                    if tm is None:
+                ls, le = line_m.start(), line_m.end()
+                if not any(ls <= x.start < le for x in ids):
+                    continue
+                tm = HEALTH_RX.search(line_m.group(0))
+                if tm:
+                    _add(out, "Health data", HIGH, ls + tm.start(), ls + tm.end(), tm.group(0))
+                orig = t[ls:le]
+                for m in list(PLACE_LABEL_RX.finditer(orig)) + list(HAMLET_RX.finditer(orig)):
+                    s_, e_ = ls + m.start(1), ls + m.end()
+                    val = t[s_:e_]
+                    words = val.lower().split()
+                    if not words or words[0] in vocab.PLACE_NOT or any(w in vocab.PLACE_NOT for w in words):
                         continue
-                    pos = line_m.start() + tm.start()
-                    _add(out, "Health data", HIGH, pos, pos + len(term), term)
+                    if any(not (e_ <= x.start or s_ >= x.end) for x in out):
+                        continue
+                    _add(out, "Address", MEDIUM, s_, e_, val)
     return out
 
 
