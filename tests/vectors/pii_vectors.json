@@ -1,0 +1,181 @@
+{
+ "version": 1,
+ "note": "Shared detector test vectors for the scanner (Python) and the RedactKaro/Paste Guard extension (JS). Inputs are fake. 'expect' = set of PII types found.",
+ "vectors": [
+  {
+   "input": "Aadhaar: 2345 6789 0124",
+   "expect": [
+    "Aadhaar"
+   ]
+  },
+  {
+   "input": "12 digits failing checksum 2345 6789 0125",
+   "expect": []
+  },
+  {
+   "input": "Invoice 234567890124",
+   "expect": []
+  },
+  {
+   "input": "PAN ABCPE1234F",
+   "expect": [
+    "PAN"
+   ]
+  },
+  {
+   "input": "GSTIN with wrong check digit 27ABCPE1234F1Z5",
+   "expect": []
+  },
+  {
+   "input": "Mobile 9876543210",
+   "expect": [
+    "Mobile"
+   ]
+  },
+  {
+   "input": "Order no 9876543210",
+   "expect": []
+  },
+  {
+   "input": "Pay by UPI asha12@oksbi.",
+   "expect": [
+    "UPI ID"
+   ]
+  },
+  {
+   "input": "email sunita.devi@example.com",
+   "expect": [
+    "Email"
+   ]
+  },
+  {
+   "input": "IFSC SBIN0001234",
+   "expect": [
+    "IFSC"
+   ]
+  },
+  {
+   "input": "Voter ID ABC1234567",
+   "expect": [
+    "Voter ID"
+   ]
+  },
+  {
+   "input": "Passport: K1234567",
+   "expect": [
+    "Passport"
+   ]
+  },
+  {
+   "input": "DOB: 12/04/2012",
+   "expect": [
+    "Child (under 18)",
+    "Date of birth"
+   ]
+  },
+  {
+   "input": "Age: 34 years",
+   "expect": [
+    "Age"
+   ]
+  },
+  {
+   "input": "age 15-19 years",
+   "expect": []
+  },
+  {
+   "input": "Name: Ramesh Kumar",
+   "expect": [
+    "Name"
+   ]
+  },
+  {
+   "input": "Dashboard Name: Sales",
+   "expect": []
+  },
+  {
+   "input": "Yesterday Sunita Devi visited",
+   "expect": [
+    "Name"
+   ]
+  },
+  {
+   "input": "Indira Gandhi Hospital",
+   "expect": []
+  },
+  {
+   "input": "नाम: रमेश कुमार पिता का नाम: सुरेश कुमार",
+   "expect": [
+    "Name"
+   ]
+  },
+  {
+   "input": "मोबाइल ९८७६५४३२१०",
+   "expect": [
+    "Mobile"
+   ]
+  },
+  {
+   "input": "Address: House 12, Ward 4, Lalpur, Siwan 841226",
+   "expect": [
+    "Address"
+   ]
+  },
+  {
+   "input": "IP 49.36.120.10",
+   "expect": [
+    "IP address"
+   ]
+  },
+  {
+   "input": "version 1.2.3.4",
+   "expect": []
+  },
+  {
+   "input": "Sunita Devi 9876543210, Hb 7.2, referred to Sadar Hospital",
+   "expect": [
+    "Health data",
+    "Name"
+   ]
+  },
+  {
+   "input": "Anaemia: causes and IFA dose for adolescents",
+   "expect": []
+  },
+  {
+   "input": "BPL card holder Ramesh Kumar 9876543210",
+   "expect": [
+    "Mobile",
+    "Name"
+   ]
+  },
+  {
+   "input": "Rani Devi, Ahir tola, mobile 9876543210",
+   "expect": [
+    "Address",
+    "Mobile",
+    "Name"
+   ]
+  },
+  {
+   "input": "Gram Panchayat meeting with Mukhiya Ramesh Kumar 9876543210",
+   "expect": [
+    "Mobile",
+    "Name"
+   ]
+  },
+  {
+   "input": "ABHA 91-1234-5678-9012",
+   "expect": [
+    "ABHA number"
+   ]
+  },
+  {
+   "input": "Account no 123456789012 IFSC SBIN0001234",
+   "expect": [
+    "Bank account",
+    "IFSC"
+   ]
+  }
+ ]
+}
