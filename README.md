@@ -16,7 +16,7 @@ See [docs/SPEC.md](docs/SPEC.md) for the spec, [docs/USER-GUIDE.md](docs/USER-GU
 
 ## Download
 File names carry the version number (exe and zip). GitHub Actions builds two zips on every push (Actions → *Build Windows app* → artifacts) and attaches them to releases for `v*` tags:
-- `DPDP-Scanner-v<version>-lite-win64.zip` (e.g. v0.6.3): GUI + CLI, no OCR
+- (lite build without OCR is paused; only the full zip is published)
 - `DPDP-Scanner-v<version>-full-win64.zip`: plus Tesseract with English + Hindi OCR
 
 ## Develop

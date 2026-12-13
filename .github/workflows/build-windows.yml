@@ -40,7 +40,7 @@ jobs:
           pyinstaller --noconfirm --onefile --windowed --name DPDP-Scanner-v${{ env.VER }} --collect-data docx --collect-data pptx --collect-data sv_ttk --collect-all webview --add-data "dpdp_scanner/models;dpdp_scanner/models" --add-data "dpdp_scanner/ui;dpdp_scanner/ui" run_gui.py
           pyinstaller --noconfirm --onefile --console --name dpdp-scan-v${{ env.VER }} --collect-data docx --collect-data pptx --add-data "dpdp_scanner/models;dpdp_scanner/models" run_cli.py
 
-      - name: Package lite (no OCR)
+      - name: Stage app files
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force staging/lite | Out-Null
@@ -49,7 +49,7 @@ jobs:
           Copy-Item docs/USER-GUIDE.md staging/lite/USER-GUIDE.md
           Copy-Item docs/PILOT.md staging/lite/PILOT.md
           Copy-Item docs/pilot-feedback.csv staging/lite/pilot-feedback.csv
-          Compress-Archive -Path staging/lite/* -DestinationPath DPDP-Scanner-v$env:VER-lite-win64.zip -Force
+          # lite zip not published for now (owner: full version only)
 
       - name: Install Tesseract OCR (for the full package)
         run: choco install tesseract --no-progress -y
@@ -95,11 +95,6 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: DPDP-Scanner-v${{ env.VER }}-lite-win64
-          path: DPDP-Scanner-v${{ env.VER }}-lite-win64.zip
-
-      - uses: actions/upload-artifact@v7
-        with:
           name: DPDP-Scanner-v${{ env.VER }}-full-win64
           path: DPDP-Scanner-v${{ env.VER }}-full-win64.zip
 
@@ -108,5 +103,4 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            DPDP-Scanner-v${{ env.VER }}-lite-win64.zip
             DPDP-Scanner-v${{ env.VER }}-full-win64.zip
