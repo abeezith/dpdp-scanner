@@ -1,0 +1,155 @@
+"""Write the scan report: CSV (Excel-friendly), JSON and HTML. No raw values."""
+from __future__ import annotations
+
+import csv
+import getpass
+import html
+import json
+import os
+import platform
+import socket
+from collections import Counter
+from datetime import datetime
+
+from . import __version__
+from .detectors import CATEGORIES
+
+ENC = "utf-8-sig"  # Excel opens Hindi correctly with a BOM
+
+
+def _machine() -> dict:
+    try:
+        user = getpass.getuser()
+    except Exception:
+        user = ""
+    return {"hostname": socket.gethostname(), "user": user,
+            "os": f"{platform.system()} {platform.release()}", "tool_version": __version__}
+
+
+def build(state, cfg) -> dict:
+    totals = Counter()
+    for r in state.results:
+        totals.update(r.counts)
+    files_with_pii = [r for r in state.results if r.counts]
+    return {
+        "meta": {**_machine(), "started": state.started, "finished": state.finished,
+                 "roots": cfg.roots, "ocr": cfg.ocr, "stopped_early": state.stopped,
+                 "files_found": state.files_total, "files_scanned": state.files_scanned,
+                 "elapsed_seconds": round(state.elapsed, 1)},
+        "summary": {
+            "files_with_pii": len(files_with_pii),
+            "high_risk_files": sum(1 for r in files_with_pii if r.risk == "high"),
+            "pii_by_type": dict(totals.most_common()),
+            "pii_by_category": dict(Counter(
+                {c: sum(n for t, n in totals.items() if CATEGORIES.get(t) == c)
+                 for c in set(CATEGORIES.values())}).most_common()),
+        },
+        "files": [
+            {"file_name": r.name, "file_type": r.ftype, "path": r.path, "size": r.size,
+             "modified": r.modified, "status": r.status, "risk": r.risk, "total": r.total,
+             "counts": r.counts, "languages": r.languages, "notes": r.notes,
+             "findings": [{"pii_type": f.pii_type, "category": f.category,
+                           "confidence": f.confidence, "location": f.location,
+                           "masked": f.masked, "count": f.count} for f in r.findings]}
+            for r in sorted(state.results, key=lambda r: (-r.total, r.path))
+        ],
+        "databases": [
+            {"path": d.path, "kind": d.kind, "size": d.size, "scannable": d.scannable,
+             "scanned": d.scanned, "note": d.note} for d in state.dbs
+        ],
+    }
+
+
+def write(state, cfg, out_dir: str, folder: str | None = None) -> dict:
+    """Write all report files. Pass *folder* to overwrite an earlier report of the same scan."""
+    data = build(state, cfg)
+    host = data["meta"]["hostname"]
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    folder = folder or os.path.join(out_dir, f"DPDP_Scan_{host}_{stamp}")
+    os.makedirs(folder, exist_ok=True)
+
+    with open(os.path.join(folder, "findings.csv"), "w", newline="", encoding=ENC) as f:
+        w = csv.writer(f)
+        w.writerow(["File name", "File type", "Path", "Location in file", "PII type",
+                    "Category", "Confidence", "Count", "Masked hint"])
+        for fr in data["files"]:
+            for x in fr["findings"]:
+                w.writerow([fr["file_name"], fr["file_type"], fr["path"], x["location"],
+                            x["pii_type"], x["category"], x["confidence"], x["count"], x["masked"]])
+
+    types = list(data["summary"]["pii_by_type"].keys())
+    with open(os.path.join(folder, "summary.csv"), "w", newline="", encoding=ENC) as f:
+        w = csv.writer(f)
+        w.writerow(["File name", "File type", "Path", "Status", "Risk", "Total PII",
+                    *types, "Languages", "Notes", "Modified", "Size (bytes)"])
+        for fr in data["files"]:
+            w.writerow([fr["file_name"], fr["file_type"], fr["path"], fr["status"], fr["risk"],
+                        fr["total"], *[fr["counts"].get(t, 0) for t in types],
+                        ", ".join(fr["languages"]), "; ".join(fr["notes"]),
+                        fr["modified"], fr["size"]])
+
+    with open(os.path.join(folder, "databases.csv"), "w", newline="", encoding=ENC) as f:
+        w = csv.writer(f)
+        w.writerow(["Path", "Kind", "Size (bytes)", "Can scan", "Scanned", "Note"])
+        for d in data["databases"]:
+            w.writerow([d["path"], d["kind"], d["size"], "yes" if d["scannable"] else "no",
+                        "yes" if d["scanned"] else "no", d["note"]])
+
+    with open(os.path.join(folder, "report.json"), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+
+    with open(os.path.join(folder, "report.html"), "w", encoding="utf-8") as f:
+        f.write(render_html(data))
+    data["folder"] = folder
+    return data
+
+
+def render_html(d: dict) -> str:
+    e = html.escape
+    m, s = d["meta"], d["summary"]
+    type_rows = "".join(f"<tr><td>{e(t)}</td><td>{e(CATEGORIES.get(t, ''))}</td><td class=n>{n}</td></tr>"
+                        for t, n in s["pii_by_type"].items())
+    file_rows = []
+    for fr in d["files"]:
+        top = ", ".join(f"{e(t)} {n}" for t, n in sorted(fr["counts"].items(), key=lambda x: -x[1])[:5])
+        det = "".join(f"<tr><td>{e(x['location'])}</td><td>{e(x['pii_type'])}</td><td>{e(x['confidence'])}</td>"
+                      f"<td class=n>{x['count']}</td><td>{e(x['masked'])}</td></tr>" for x in fr["findings"][:200])
+        notes = f"<div class=note>{e('; '.join(fr['notes']))}</div>" if fr["notes"] else ""
+        file_rows.append(
+            f"<details><summary><span class='risk {fr['risk']}'>{fr['risk']}</span> "
+            f"<b>{e(fr['file_name'])}</b> · {e(fr['file_type'])} · {fr['total']} PII · {top}"
+            f"<div class=path>{e(fr['path'])}</div></summary>{notes}"
+            f"<table><tr><th>Location</th><th>PII type</th><th>Confidence</th><th>Count</th><th>Hint</th></tr>{det}</table></details>")
+    dbs = "".join(f"<tr><td>{e(x['path'])}</td><td>{e(x['kind'])}</td><td>{'yes' if x['scanned'] else 'no'}</td>"
+                  f"<td>{e(x['note'])}</td></tr>" for x in d["databases"])
+    return f"""<!DOCTYPE html><html lang=en><head><meta charset=utf-8>
+<title>DPDP PII scan · {e(m['hostname'])}</title>
+<style>
+body{{font:14px/1.5 'Segoe UI',system-ui,sans-serif;margin:24px auto;max-width:1100px;color:#1d2433;padding:0 16px}}
+h1{{font-size:22px;margin:0}} h2{{font-size:17px;margin-top:28px}}
+.meta{{color:#5b6475}} .cards{{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}}
+.card{{border:1px solid #dde2ea;border-radius:8px;padding:10px 16px;min-width:150px}}
+.card b{{display:block;font-size:22px}} table{{border-collapse:collapse;width:100%;margin:6px 0}}
+td,th{{border-bottom:1px solid #eceff4;padding:4px 8px;text-align:left;vertical-align:top}}
+.n{{text-align:right}} details{{border:1px solid #e3e7ee;border-radius:6px;margin:6px 0;padding:6px 10px}}
+summary{{cursor:pointer}} .path{{color:#5b6475;font-size:12px;word-break:break-all;margin-left:4px}}
+.risk{{display:inline-block;border-radius:4px;padding:0 6px;font-size:12px;color:#fff;background:#8a93a3}}
+.risk.high{{background:#c0392b}} .risk.medium{{background:#d68910}} .risk.low{{background:#2e86c1}}
+.note{{color:#8a5a00;font-size:12px}}
+</style></head><body>
+<h1>DPDP personal data scan</h1>
+<div class=meta>Laptop <b>{e(m['hostname'])}</b> · user {e(m['user'])} · {e(m['started'])} to {e(m['finished'])} ·
+folders: {e(', '.join(m['roots']))} · OCR {'on' if m['ocr'] else 'off'} · v{e(m['tool_version'])}
+{' · <b>stopped early</b>' if m['stopped_early'] else ''}</div>
+<div class=cards>
+<div class=card><b>{m['files_scanned']}</b>files scanned</div>
+<div class=card><b>{s['files_with_pii']}</b>files with PII</div>
+<div class=card><b>{s['high_risk_files']}</b>high-risk files</div>
+<div class=card><b>{sum(s['pii_by_type'].values())}</b>PII items</div>
+<div class=card><b>{len(d['databases'])}</b>databases flagged</div>
+</div>
+<p class=meta>Values are masked; this report never contains the personal data itself.</p>
+<h2>PII by type</h2><table><tr><th>Type</th><th>Category</th><th class=n>Count</th></tr>{type_rows}</table>
+<h2>Files</h2>{''.join(file_rows) or '<p>No personal data found.</p>'}
+<h2>Databases</h2><table><tr><th>Path</th><th>Kind</th><th>Scanned</th><th>Note</th></tr>{dbs}</table>
+</body></html>"""

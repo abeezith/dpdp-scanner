@@ -1,0 +1,86 @@
+name: Build Windows app
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"   # 3.11 keeps Windows 8.1/10 + i3 support simple
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Tests
+        run: python -m pytest -q
+
+      - name: Build GUI and CLI executables
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name DPDP-Scanner --collect-data docx --collect-data pptx run_gui.py
+          pyinstaller --noconfirm --onefile --console --name dpdp-scan --collect-data docx --collect-data pptx run_cli.py
+
+      - name: Package lite (no OCR)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force staging/lite | Out-Null
+          Copy-Item dist/DPDP-Scanner.exe, dist/dpdp-scan.exe staging/lite/
+          Copy-Item config.example.json staging/lite/config.example.json
+          Copy-Item docs/USER-GUIDE.md staging/lite/USER-GUIDE.md
+          Compress-Archive -Path staging/lite/* -DestinationPath DPDP-Scanner-lite-win64.zip -Force
+
+      - name: Install Tesseract OCR (for the full package)
+        run: choco install tesseract --no-progress -y
+
+      - name: Package full (with English + Hindi OCR)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force staging/full | Out-Null
+          Copy-Item staging/lite/* staging/full/
+          Copy-Item -Recurse "C:\Program Files\Tesseract-OCR" staging/full/tesseract
+          $td = "staging/full/tesseract/tessdata"
+          # keep only what we need: fast English + Hindi models, osd
+          Get-ChildItem $td -Filter *.traineddata | Where-Object { $_.Name -notin @("eng.traineddata","osd.traineddata") } | Remove-Item
+          Remove-Item -Recurse -Force "$td/script" -ErrorAction SilentlyContinue
+          Invoke-WebRequest https://github.com/tesseract-ocr/tessdata_fast/raw/main/hin.traineddata -OutFile "$td/hin.traineddata"
+          Invoke-WebRequest https://github.com/tesseract-ocr/tessdata_fast/raw/main/eng.traineddata -OutFile "$td/eng.traineddata"
+          Get-ChildItem staging/full/tesseract -Include *.html,*.pdf -Recurse | Remove-Item -ErrorAction SilentlyContinue
+          & staging/full/tesseract/tesseract.exe --list-langs
+          Compress-Archive -Path staging/full/* -DestinationPath DPDP-Scanner-full-win64.zip -Force
+          Get-ChildItem *.zip | Select-Object Name, Length
+
+      - name: Smoke test CLI exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          "Name: Ramesh Kumar`nAadhaar: 2345 6789 0124" | Out-File -Encoding utf8 smoke/a.txt
+          ./dist/dpdp-scan.exe scan smoke --out smoke-out
+          if (-not (Get-ChildItem -Recurse smoke-out -Filter findings.csv)) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DPDP-Scanner-win64
+          path: |
+            DPDP-Scanner-lite-win64.zip
+            DPDP-Scanner-full-win64.zip
+
+      - name: Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            DPDP-Scanner-lite-win64.zip
+            DPDP-Scanner-full-win64.zip

@@ -1,0 +1,8 @@
+{
+  "server_url": "",
+  "server_token": "",
+  "output_dir": "",
+  "ocr": true,
+  "max_file_mb": 100,
+  "include_appdata": false
+}

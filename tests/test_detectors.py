@@ -1,0 +1,112 @@
+import pytest
+
+from dpdp_scanner.detectors import (classify_header, detect, gstin_valid, luhn_valid,
+                                    script_counts, verhoeff_valid)
+
+
+def types(text):
+    return {m.pii_type for m in detect(text)}
+
+
+def test_checksums():
+    assert verhoeff_valid("234567890124")
+    assert not verhoeff_valid("234567890123")
+    assert luhn_valid("4111111111111111")
+    assert gstin_valid("27AAPFU0939F1ZV")
+    assert not gstin_valid("27AAPFU0939F1ZX")
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Aadhaar: 2345 6789 0124", "Aadhaar"),
+    ("आधार संख्या २३४५ ६७८९ ०१२४", "Aadhaar"),
+    ("PAN ABCPE1234F", "PAN"),
+    ("Mobile: 98765 43210", "Mobile"),
+    ("+91-9876543210", "Mobile"),
+    ("मोबाइल ९८७६५४३२१०", "Mobile"),
+    ("mail me at a.b@example.org", "Email"),
+    ("pay to ramesh@okaxis", "UPI ID"),
+    ("IFSC SBIN0001234 A/c No 12345678901", "Bank account"),
+    ("Card 4111 1111 1111 1111", "Card number"),
+    ("ABHA 91-1234-5678-9012", "ABHA number"),
+    ("ramesh.k@abdm", "ABHA address"),
+    ("Voter ID ABC1234567", "Voter ID"),
+    ("Passport No: J8369854", "Passport"),
+    ("DL No MH14 20110062821", "Driving licence"),
+    ("DOB: 12/05/1985", "Date of birth"),
+    ("जन्म तिथि: 12-05-1985", "Date of birth"),
+    ("Address: 12 MG Road, Indore", "Address"),
+    ("पता: ग्राम रामपुर, जिला सीहोर", "Address"),
+    ("Name: Ramesh Kumar", "Name"),
+    ("नाम: रमेश कुमार", "Name"),
+    ("श्रीमती सुनीता देवी", "Name"),
+    ("Smt. Sunita Devi", "Name"),
+    ("UAN: 100123456789", "UAN / PF"),
+    ("Ration card no: MP1234567890", "Ration card"),
+    ("Nikshay ID: 12345678", "Health ID"),
+    ("Salary: Rs. 45,000", "Salary"),
+    ("Caste: OBC", "Caste"),
+    ("GSTIN 27AAPFU0939F1ZV", "GSTIN"),
+])
+def test_detects(text, expected):
+    assert expected in types(text), (text, types(text))
+
+
+@pytest.mark.parametrize("text", [
+    "District Name: Indore",
+    "company name: Acme Ltd",
+    "Order no 9876543210",
+    "Invoice 234567890124",
+    "the meeting is on Monday",
+    "total 123456789",
+    "Aadhaar 2345 6789 0123",  # bad checksum
+])
+def test_no_false_alarm(text):
+    assert not types(text) - {"Health data"}, (text, types(text))
+
+
+def test_health_linkage():
+    assert "Health data" in types("Smt. Sunita Devi is a TB patient, mobile 9876543210")
+    assert "Health data" in types("श्रीमती सुनीता देवी गर्भवती हैं")
+
+
+def test_hindi_name_trim():
+    names = [m.value for m in detect("नाम: रमेश कुमार पिता का नाम: सुरेश कुमार") if m.pii_type == "Name"]
+    assert names == ["रमेश कुमार", "सुरेश कुमार"]
+
+
+def test_headers():
+    assert classify_header("Beneficiary Name") == "Name"
+    assert classify_header("District Name") is None
+    assert classify_header("Mobile No.") == "Mobile"
+    assert classify_header("आधार संख्या") == "Aadhaar"
+    assert classify_header("Company") is None
+    assert classify_header("Village") is None
+    assert classify_header("Age") == "Age"
+
+
+def test_scripts():
+    c = script_counts("Hello नमस्ते வணக்கம்")
+    assert c["Hindi/Devanagari"] and c["Tamil"] and c["English/Latin"]
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Call me on 9876543210.", "Mobile"),
+    ("Ph.9876543210", "Mobile"),
+    ("mobile=9876543210", "Mobile"),
+])
+def test_mobile_edges(text, expected):
+    assert expected in types(text)
+
+
+@pytest.mark.parametrize("text", [
+    "see https://example.org/9699919799/util",
+    "the name Vim is",
+    "Name: Only letters allowed",
+    "Tamil (Sri Lanka)",
+    "माइक्रोसॉफ़्ट वर्ड डॉक्यूमेंट",
+    "nameType, namespace",
+    "Search text and architecture",
+    "email address: see below",
+])
+def test_no_false_alarm_corpus(text):
+    assert not types(text), (text, types(text))

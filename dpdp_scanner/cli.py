@@ -1,0 +1,67 @@
+"""Command line for tech staff.
+
+    dpdp-scan scan C:\\Users\\me\\Documents D:\\ --out D:\\reports --include-db
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+
+from . import __version__, config, report
+from .scanner import ScanConfig, Scanner, all_drives, default_roots
+
+
+def main(argv=None) -> int:
+    cfg0 = config.load()
+    ap = argparse.ArgumentParser(prog="dpdp-scan", description="Find personal data (DPDP) offline.")
+    ap.add_argument("--version", action="version", version=__version__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("scan", help="scan folders or files")
+    s.add_argument("paths", nargs="*", help="folders/files (default: your user folder)")
+    s.add_argument("--all-drives", action="store_true", help="scan all fixed and USB drives")
+    s.add_argument("--out", default=cfg0["output_dir"], help="report folder")
+    s.add_argument("--no-ocr", action="store_true", help="skip images and scanned PDFs")
+    s.add_argument("--include-db", action="store_true", help="also scan SQLite/DBF/Access databases found")
+    s.add_argument("--include-appdata", action="store_true")
+    s.add_argument("--max-file-mb", type=int, default=cfg0["max_file_mb"])
+    s.add_argument("--send", action="store_true", help="send report.json to server_url in config.json")
+    a = ap.parse_args(argv)
+
+    roots = all_drives() if a.all_drives else (a.paths or default_roots())
+    cfg = ScanConfig(roots=roots, ocr=not a.no_ocr and cfg0["ocr"],
+                     include_appdata=a.include_appdata, max_file_mb=a.max_file_mb)
+
+    def progress(st):
+        if st.files_total:
+            sys.stderr.write(f"\r{st.files_scanned}/{st.files_total} files · "
+                             f"{len([r for r in st.results if r.counts])} with PII   ")
+        else:
+            sys.stderr.write(f"\rlisting files… {st.files_seen}   ")
+        sys.stderr.flush()
+
+    sc = Scanner(cfg, progress)
+    try:
+        st = sc.run()
+        if a.include_db:
+            st = sc.scan_selected_dbs()
+    except KeyboardInterrupt:
+        sc.stop.set()
+        st = sc.state
+        st.stopped = True
+    sys.stderr.write("\n")
+    data = report.write(st, cfg, a.out)
+    s_ = data["summary"]
+    print(f"Files with PII: {s_['files_with_pii']} (high risk {s_['high_risk_files']}); "
+          f"databases flagged: {len(data['databases'])}")
+    for t, n in list(s_["pii_by_type"].items())[:12]:
+        print(f"  {t:<18}{n}")
+    print(f"Report: {data['folder']}")
+    if a.send:
+        from . import upload
+        import os
+        if not cfg0["server_url"]:
+            print("No server_url in config.json; not sent.")
+            return 1
+        print("Sent:", upload.send(os.path.join(data["folder"], "report.json"),
+                                   cfg0["server_url"], cfg0["server_token"]))
+    return 0

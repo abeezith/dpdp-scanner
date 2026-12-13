@@ -1,0 +1,39 @@
+# DPDP PII Scanner
+
+Find personal data (as defined under India's **Digital Personal Data Protection Act 2023**) on a Windows laptop, **fully offline**. It lists where personal data sits (file, type, path, location inside the file, PII type and count) and never copies or redacts anything.
+
+- **Files:** Word (docx), Excel (xlsx/xls/csv), PowerPoint (pptx), PDF (text and scanned), images (OCR), OpenDocument, text/HTML/RTF/email. Legacy `.doc`/`.ppt`, archives and Outlook files are flagged.
+- **Databases:** flagged first (SQLite, Access, dBase/FoxPro, SQL Server/MySQL/PostgreSQL/Firebird files, running DB servers), then the ones you tick are scanned (SQLite, DBF, Access).
+- **PII:** Aadhaar (Verhoeff), VID, PAN, Voter ID, passport, driving licence, ration card, ABHA number/address, health IDs (UHID, Nikshay, RCH), health terms linked to a person, mobile, email, address, PIN, bank account, IFSC, card (Luhn), UPI, UAN/PF, ESIC, salary, employee ID, name, DOB, age, gender, religion, caste, marital status, vehicle number, GSTIN. Spreadsheet/DB columns are also classified from their headers.
+- **Languages:** English and Hindi (Devanagari, including Devanagari digits and Hindi OCR). Other Indian scripts are flagged for later rules.
+- **Output:** `report.html`, `findings.csv`, `summary.csv`, `databases.csv`, `report.json`. Values are masked.
+- **Light:** rules and checksums only, no AI model. Lite build ≈ 30 MB; full build with OCR is larger because it ships Tesseract.
+
+See [docs/SPEC.md](docs/SPEC.md) for the spec and [docs/USER-GUIDE.md](docs/USER-GUIDE.md) for how to run it.
+
+## Download
+GitHub Actions builds two zips on every push (Actions → *Build Windows app* → artifacts) and attaches them to releases for `v*` tags:
+- `DPDP-Scanner-lite-win64.zip`: GUI + CLI, no OCR
+- `DPDP-Scanner-full-win64.zip`: plus Tesseract with English + Hindi OCR
+
+## Develop
+```
+pip install -r requirements-dev.txt
+python -m pytest -q
+python -m dpdp_scanner            # GUI
+python -m dpdp_scanner scan PATH  # CLI
+```
+
+## Layout
+| Path | What |
+|---|---|
+| `dpdp_scanner/detectors.py` | PII rules, checksums, Hindi labels, column-header rules, script detection |
+| `dpdp_scanner/extractors.py` | File readers that report location inside the file |
+| `dpdp_scanner/databases.py` | Database discovery and scanning |
+| `dpdp_scanner/scanner.py` | Folder walk, aggregation, masking |
+| `dpdp_scanner/report.py` | CSV/JSON/HTML report |
+| `dpdp_scanner/gui.py`, `cli.py` | Tkinter UI and command line |
+| `server/receiver.py` | Reference central receiver for "Send report" |
+
+## Limits (v0.1)
+Names in free text are found only with a label ("Name:", "नाम:") or honorific (Mr, Smt, श्री, श्रीमती); there is no AI name model yet. Hindi PDFs made with legacy fonts (Kruti Dev etc.) extract as garbled text and are missed unless OCR'd. Server databases are flagged, not scanned.

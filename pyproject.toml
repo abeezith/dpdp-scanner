@@ -1,0 +1,17 @@
+[project]
+name = "dpdp-scanner"
+version = "0.1.0"
+description = "Find personal data (DPDP Act 2023) on a laptop, fully offline"
+requires-python = ">=3.10"
+readme = "README.md"
+license = { text = "MIT" }
+
+[project.scripts]
+dpdp-scan = "dpdp_scanner.cli:main"
+dpdp-scanner-gui = "dpdp_scanner.gui:main"
+
+[tool.setuptools]
+packages = ["dpdp_scanner"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
