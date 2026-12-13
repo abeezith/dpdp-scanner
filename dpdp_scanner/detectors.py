@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .names import FIRST_NAMES, FIRST_NAMES_HI, PLACE_WORDS, SURNAMES, SURNAMES_HI
+
 # --------------------------------------------------------------------------
 # Data model
 # --------------------------------------------------------------------------
@@ -252,7 +254,7 @@ LABELLED = [
     ("Passport", r"(?:passport)", r"[A-Z][0-9]{7}", HIGH),
 ]
 LABELLED_RX = [
-    (t, re.compile(rf"(?<![A-Za-z])(?P<label>{lab})(?![A-Za-z]){SEP}(?P<val>{val})", F), conf)
+    (t, re.compile(rf"(?<![A-Za-z{DEV}])(?P<label>{lab})(?![A-Za-z{DEV}]){SEP}(?P<val>{val})", F), conf)
     for t, lab, val, conf in LABELLED
 ]
 
@@ -266,7 +268,7 @@ NAME_LABEL = (
 NAME_VAL = (
     rf"(?:[A-Z][A-Za-z.']{{1,25}}(?![/A-Za-z])(?:[ ][A-Z][A-Za-z.']{{0,25}}(?![/A-Za-z])){{0,3}}|[{DEV}]{{2,20}}(?:[ ][{DEV}]{{2,20}}){{0,3}})"
 )
-NAME_LABEL_RX = re.compile(rf"(?P<label>(?i:{NAME_LABEL}))(?![A-Za-z_])(?P<sep>[ \t]*[:\-–=]?[ \t]*)(?P<val>{NAME_VAL})")
+NAME_LABEL_RX = re.compile(rf"(?<![{DEV}])(?P<label>(?i:{NAME_LABEL}))(?![A-Za-z_{DEV}])(?P<sep>[ \t]*[:\-–=]?[ \t]*)(?P<val>{NAME_VAL})")
 # The value part must keep its own case rules, so re-check case after a match.
 NAME_NOT_BEFORE = (
     "district", "block", "village", "company", "organisation", "organization", "org",
@@ -278,6 +280,15 @@ NAME_NOT_BEFORE = (
     "anganwadi", "department", "dept", "division", "unit", "vendor", "supplier",
     "जिला", "ब्लॉक", "गांव", "ग्राम", "विद्यालय", "संस्था", "योजना", "केंद्र",
 )
+NAME_OK_BEFORE = {
+    "your", "my", "his", "her", "their", "full", "first", "last", "middle", "given", "family", "sur",
+    "candidate", "patient", "beneficiary", "applicant", "employee", "emp", "staff", "student", "member",
+    "customer", "client", "father", "mother", "husband", "wife", "spouse", "guardian", "parent", "child",
+    "nominee", "person", "contact", "participant", "respondent", "owner", "asha", "anm", "aww", "worker",
+    "volunteer", "fellow", "trainee", "teacher", "doctor", "nurse", "farmer", "woman", "girl", "boy",
+    "baby", "recipient", "borrower", "donor", "sender", "receiver", "caller", "visitor", "resident",
+    "tenant", "guest", "hof", "s", "and", "with", "the", "a", "no", "sr", "sl",
+}
 NAME_STOP = {
     "the", "of", "and", "is", "not", "na", "n/a", "nil", "none", "unknown", "test",
     "name", "required", "optional", "field", "here", "your", "enter", "please",
@@ -352,6 +363,53 @@ def script_counts(text: str) -> dict:
     if latin:
         counts["English/Latin"] = latin
     return counts
+
+
+# --------------------------------------------------------------------------
+# Unlabelled names (name lists)
+# --------------------------------------------------------------------------
+
+_CAP_SEQ = re.compile(r"(?<![A-Za-z])(?:[A-Z][a-z]+|[A-Z]{2,})(?:[ ]+(?:[A-Z][a-z]+|[A-Z]{2,})){1,3}(?![A-Za-z])")
+_DEV_SEQ = re.compile(rf"(?<![{DEV}])[{DEV}]{{2,}}(?:[ ]+[{DEV}]{{2,}}){{1,3}}(?![{DEV}])")
+_NEXT_WORD = re.compile(r"\s*([^\s,.;:()]+)")
+
+
+def _name_span(tokens: list, first: set, sur: set, lower: bool) -> int:
+    """Length of the longest name starting at tokens[0] (0 if none)."""
+    key = (lambda w: w.lower()) if lower else (lambda w: w)
+    if key(tokens[0]) not in first:
+        return 0
+    best = 0
+    for n in range(2, min(4, len(tokens)) + 1):
+        mid = tokens[1:n - 1]
+        if key(tokens[n - 1]) in sur and all(key(w) in first or key(w) in sur for w in mid):
+            best = n
+    return best
+
+
+def find_unlabelled_names(t: str):
+    """Yield (start, end, value) for First + Surname pairs from the name lists."""
+    for rx, first, sur, lower in ((_CAP_SEQ, FIRST_NAMES, SURNAMES, True),
+                                   (_DEV_SEQ, FIRST_NAMES_HI, SURNAMES_HI, False)):
+        for m in rx.finditer(t):
+            words = [(w.start(), w.group()) for w in re.finditer(r"\S+", m.group())]
+            i = 0
+            while i < len(words) - 1:
+                n = _name_span([w for _, w in words[i:]], first, sur, lower)
+                if not n:
+                    i += 1
+                    continue
+                start = m.start() + words[i][0]
+                end = m.start() + words[i + n - 1][0] + len(words[i + n - 1][1])
+                nxt = _NEXT_WORD.match(t, end)
+                if not (nxt and nxt.group(1).lower() in PLACE_WORDS):
+                    yield start, end, t[start:end]
+                i += n
+
+
+def known_name_token(value: str) -> bool:
+    return any(w.lower() in FIRST_NAMES or w.lower() in SURNAMES or w in FIRST_NAMES_HI or w in SURNAMES_HI
+               for w in str(value).split())
 
 
 # --------------------------------------------------------------------------
@@ -469,6 +527,10 @@ def detect(text: str) -> list[Match]:
             if len(val) < 1:
                 continue
             if ptype == "Address":
+                cut = re.search(rf"[\s,;]+(?:name|mobile|phone|ph|dob|age|aadhaar|email|pin|gender|"
+                                rf"नाम|मोबाइल|फोन|आधार|उम्र|आयु|लिंग|पिन)\s*[:\-–=]", val, F)
+                if cut:
+                    val = val[:cut.start()].strip()
                 prev = low[max(0, m.start() - 12):m.start()]
                 if re.search(r"(e-?mail|ip|mac|web|url|server|memory|base|return|bit|host|wallet)[ _\-]*$", prev):
                     continue
@@ -483,6 +545,9 @@ def detect(text: str) -> list[Match]:
         prev_word = re.split(r"[\s/_:|,;()]+", before)[-1] if before else ""
         if label in ("name", "नाम") and (prev_word in NAME_NOT_BEFORE or any(before.endswith(w) for w in NAME_NOT_BEFORE)):
             continue
+        if label == "name" and prev_word.isalpha() and prev_word.isascii() and prev_word not in NAME_OK_BEFORE \
+                and not before.endswith(("\n", "\t")) and "\n" not in low[max(0, m.start() - len(prev_word) - 1):m.start()]:
+            continue  # "Dashboard Name:", "Project name:" -> not a person
         raw_label = m.group("label")
         if raw_label.isascii() and raw_label[:1].islower() and not re.search(r"[:\-–=\t]", m.group("sep")):
             continue  # prose like "the name Vim"
@@ -502,6 +567,9 @@ def detect(text: str) -> list[Match]:
             if not val or val in HI_NOT_NAME or val.split()[0] in HI_NOT_NAME:
                 continue
             _add(out, "Name", MEDIUM, m.start("val"), m.start("val") + len(val), val)
+
+    for s_, e_, v_ in find_unlabelled_names(t):
+        _add(out, "Name", MEDIUM, s_, e_, v_)
 
     out = _resolve_overlaps(out)
 
@@ -537,33 +605,33 @@ def _resolve_overlaps(ms: list[Match]) -> list[Match]:
 # --------------------------------------------------------------------------
 
 HEADER_RULES = [
-    ("Aadhaar", r"aadha+r|adhar|\buid\b|uidai|आधार"),
-    ("ABHA number", r"\babha\b|health ?id|आभा"),
+    ("Aadhaar", r"aadha+r|adhar|\buid\b|uidai|(?<![\u0900-\u097F])आधार(?![\u0900-\u097F])"),
+    ("ABHA number", r"\babha\b|health ?id|(?<![\u0900-\u097F])आभा(?![\u0900-\u097F])"),
     ("PAN", r"\bpan\b|pan ?(?:no|number|card)"),
-    ("Voter ID", r"voter|\bepic\b|मतदाता"),
+    ("Voter ID", r"voter|\bepic\b|(?<![\u0900-\u097F])मतदाता(?![\u0900-\u097F])"),
     ("Passport", r"passport"),
     ("Driving licence", r"driving|\bdl ?no"),
     ("Ration card", r"ration"),
     ("Health ID", r"uhid|nikshay|\brch\b|mcts|patient ?(?:id|no)|beneficiary ?(?:id|no)"),
-    ("Health data", r"diagnos|disease|illness|condition|\bhiv\b|\btb\b|pregnan|disabilit|रोग|बीमारी|निदान"),
-    ("Mobile", r"mobile|\bmob\b|phone|contact ?(?:no|number)|whatsapp|मोबाइल|फोन|संपर्क"),
-    ("Email", r"e-?mail|ईमेल"),
+    ("Health data", r"diagnos|disease|illness|condition|\bhiv\b|\btb\b|pregnan|disabilit|(?<![\u0900-\u097F])रोग(?![\u0900-\u097F])|(?<![\u0900-\u097F])बीमारी(?![\u0900-\u097F])|(?<![\u0900-\u097F])निदान(?![\u0900-\u097F])"),
+    ("Mobile", r"mobile|\bmob\b|phone|contact ?(?:no|number)|whatsapp|(?<![\u0900-\u097F])मोबाइल(?![\u0900-\u097F])|(?<![\u0900-\u097F])फोन(?![\u0900-\u097F])|(?<![\u0900-\u097F])संपर्क(?![\u0900-\u097F])"),
+    ("Email", r"e-?mail|(?<![\u0900-\u097F])ईमेल(?![\u0900-\u097F])"),
     ("Date of birth", r"\bdob\b|d\.o\.b|birth|जन्म"),
-    ("Address", r"address|\baddr\b|पता|निवास"),
-    ("PIN code", r"pin ?code|\bpin\b|postal|पिन"),
-    ("Bank account", r"account ?(?:no|number)|\ba/?c\b|acct|bank ?account|खाता"),
+    ("Address", r"address|\baddr\b|(?<![\u0900-\u097F])पता(?![\u0900-\u097F])|(?<![\u0900-\u097F])निवास(?![\u0900-\u097F])"),
+    ("PIN code", r"pin ?code|\bpin\b|postal|(?<![\u0900-\u097F])पिन(?![\u0900-\u097F])"),
+    ("Bank account", r"account ?(?:no|number)|\ba/?c\b|acct|bank ?account|(?<![\u0900-\u097F])खाता(?![\u0900-\u097F])"),
     ("IFSC", r"ifsc"),
     ("UPI ID", r"\bupi\b"),
     ("UAN / PF", r"\buan\b|\bpf\b|\bepf\b"),
     ("ESIC", r"esic"),
-    ("Salary", r"salary|\bctc\b|gross|net pay|वेतन|मानदेय"),
+    ("Salary", r"salary|\bctc\b|gross|net pay|(?<![\u0900-\u097F])वेतन(?![\u0900-\u097F])|(?<![\u0900-\u097F])मानदेय(?![\u0900-\u097F])"),
     ("Employee ID", r"emp(?:loyee)? ?(?:id|code|no)|staff ?id"),
-    ("Age", r"\bage\b|उम्र|आयु"),
-    ("Gender", r"gender|\bsex\b|लिंग"),
-    ("Religion", r"religion|धर्म"),
-    ("Caste", r"caste|social category|जाति"),
+    ("Age", r"\bage\b|(?<![\u0900-\u097F])उम्र(?![\u0900-\u097F])|(?<![\u0900-\u097F])आयु(?![\u0900-\u097F])"),
+    ("Gender", r"gender|\bsex\b|(?<![\u0900-\u097F])लिंग(?![\u0900-\u097F])"),
+    ("Religion", r"religion|(?<![\u0900-\u097F])धर्म(?![\u0900-\u097F])"),
+    ("Caste", r"caste|social category|(?<![\u0900-\u097F])जाति(?![\u0900-\u097F])"),
     ("Marital status", r"marital|वैवाहिक"),
-    ("Name", r"name|नाम|\bs/o\b|\bd/o\b|\bw/o\b"),
+    ("Name", r"name|(?<![\u0900-\u097F])नाम(?![\u0900-\u097F])|\bs/o\b|\bd/o\b|\bw/o\b"),
 ]
 HEADER_RULES_RX = [(t, re.compile(p, F)) for t, p in HEADER_RULES]
 HEADER_NOT_NAME = re.compile(
@@ -574,14 +642,36 @@ HEADER_NOT_NAME = re.compile(
     r"vendor|supplier|month|indicator|activity|जिला|ब्लॉक|गांव|ग्राम|विद्यालय|संस्था|योजना|केंद्र", F)
 
 
+# A "... Name" column is personal only when the qualifier is a person.
+PERSON_NAME_HEADER = re.compile(
+    r"^\s*(?:(?:full|first|last|middle|given|family|sur)[ _-]?name|surname|name|naam|"
+    r"(?:candidate|patient|beneficiary|applicant|employee|emp|staff|student|member|customer|client|"
+    r"father|mother|husband|wife|spouse|guardian|parent|child|nominee|person|contact ?person|participant|"
+    r"respondent|owner|head of (?:the )?household|hof|asha|anm|aww|worker|volunteer|fellow|trainee|"
+    r"teacher|doctor|nurse|farmer|woman|women|girl|boy|baby|infant|mother's|father's|husband's|"
+    r"recipient|borrower|donor|user's|sender|receiver|caller|visitor|resident|tenant|guest|"
+    r"interviewee|enumerator|surveyor|signatory|authorised person|authorized person)'?s?[ _-]?(?:full ?)?name|"
+    r"name of (?:the )?(?:applicant|beneficiary|patient|employee|father|mother|husband|wife|guardian|"
+    r"student|candidate|person|member|head|child|nominee|respondent|owner|asha|anm|worker)\w*)"
+    r"\s*(?:\(.*\))?[:.]?\s*$", F)
+PERSON_NAME_HEADER_HI = re.compile(r"(?<![\u0900-\u097F])नाम(?![\u0900-\u097F])")
+HEADER_NOT_NAME_HI = re.compile(r"जिला|जिले|ब्लॉक|गांव|गाँव|ग्राम|विद्यालय|स्कूल|संस्था|योजना|केंद्र|कंपनी|फ़ाइल|फाइल|अस्पताल|कार्यालय|विभाग|पंचायत|तहसील|शहर|राज्य|उत्पाद|परियोजना|संगठन|बैंक|शाखा|सड़क|मार्ग|पद|बीमारी|रोग|दवा")
+
+
 def classify_header(header: str) -> str | None:
     h = (header or "").strip()
     if not h or len(h) > 60:
         return None
     for ptype, rx in HEADER_RULES_RX:
         if rx.search(h):
-            if ptype == "Name" and HEADER_NOT_NAME.search(h):
-                return None
+            if ptype == "Name":
+                if PERSON_NAME_HEADER.match(h):
+                    return "Name"
+                if PERSON_NAME_HEADER_HI.search(h) and not HEADER_NOT_NAME_HI.search(h):
+                    return "Name"
+                if re.search(r"\b[sdwc]/o\b", h, F):
+                    return "Name"
+                continue  # "Dashboard Name", "Project Name" ... not a person
             if ptype == "Bank account" and re.search(r"name|branch", h, F):
                 return None
             return ptype
@@ -594,3 +684,35 @@ def looks_like_header_row(cells: list) -> bool:
         return False
     texty = sum(1 for v in vals if not re.fullmatch(r"[\d\s.,:/\-]+", v) and len(v) <= 60)
     return texty / len(vals) >= 0.7 and any(classify_header(v) for v in vals)
+
+
+_DATEISH = re.compile(DATE + r"|\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}.*)?", F)
+_NAME_WORD = re.compile(rf"^[A-Za-z.'{DEV}\u0900-\u097F]+$")
+
+
+def value_fits(ptype: str, value: str) -> bool:
+    """Loose check that a cell under a PII-looking header holds that kind of value."""
+    v = str(value).strip()
+    if not v or v.lower() in ("na", "n/a", "nil", "none", "null", "-", "--", "0", "nan", "not available"):
+        return False
+    if ptype == "Name":
+        words = v.replace(",", " ").split()
+        return 1 <= len(words) <= 5 and all(_NAME_WORD.match(w) for w in words) and len(v) <= 60
+    if ptype == "Age":
+        m = re.match(r"^(\d{1,3})(?:\.\d+)?(?:\s*\w+)?$", v)
+        return bool(m) and 0 < int(m.group(1)) <= 120
+    if ptype == "Date of birth":
+        return bool(_DATEISH.search(v)) or bool(re.match(r"^\d{5}(?:\.\d+)?$", v))  # Excel serial
+    if ptype == "Gender":
+        return v.lower() in ("m", "f", "male", "female", "other", "transgender", "t", "o",
+                             "पुरुष", "महिला", "स्त्री", "ट्रांसजेंडर", "boy", "girl", "man", "woman")
+    if ptype in ("Address",):
+        return len(v) >= 8 and bool(re.search(r"[A-Za-z\u0900-\u097F]", v))
+    if ptype in ("Religion", "Caste", "Marital status", "Health data"):
+        return 2 <= len(v) <= 60 and not v.replace(".", "").isdigit()
+    if ptype == "Email":
+        return "@" in v
+    if ptype in ("Salary",):
+        return bool(re.search(r"\d", v))
+    # identifiers: must contain enough digits / be ID-like
+    return len(re.sub(r"\D", "", v)) >= 4 and len(v) <= 40

@@ -110,3 +110,43 @@ def test_mobile_edges(text, expected):
 ])
 def test_no_false_alarm_corpus(text):
     assert not types(text), (text, types(text))
+
+
+@pytest.mark.parametrize("text,name", [
+    ("Yesterday Sunita Devi visited the PHC", "Sunita Devi"),
+    ("with Ramesh Kumar Yadav.", "Ramesh Kumar Yadav"),
+    ("SUNITA DEVI, KAMLA BAI", "SUNITA DEVI"),
+    ("कल सुनीता देवी आई थीं", "सुनीता देवी"),
+    ("Contact Rahul Sharma for details", "Rahul Sharma"),
+])
+def test_unlabelled_names(text, name):
+    assert name in [m.value for m in detect(text) if m.pii_type == "Name"]
+
+
+@pytest.mark.parametrize("text", [
+    "Indira Gandhi Hospital, Mahatma Gandhi Road",
+    "Durga Puja holiday",
+    "Dashboard Name: Sales Overview",
+    "Project name: Swasth Bharat",
+])
+def test_unlabelled_name_guards(text):
+    assert "Name" not in types(text)
+
+
+@pytest.mark.parametrize("h", ["Dashboard Name", "Project Name", "Indicator Name", "Sheet Name", "जिला का नाम"])
+def test_non_person_name_headers(h):
+    assert classify_header(h) is None
+
+
+def test_hindi_label_inside_word():
+    # "पता" inside "अस्पताल" (hospital) is not an address label
+    t = "भवनप्रिेशके सभीअस्पतालों कामलयाजायजा\nमलयाजजलोंके अस्पतालोंके सीएमएससेली"
+    assert not types(t)
+    assert classify_header("अस्पताल का नाम") is None
+    assert classify_header("आयुष्मान कार्ड") is None
+    assert classify_header("नामांकन") is None
+
+
+def test_address_stops_at_next_label():
+    ms = {m.pii_type: m.value for m in detect("पता: ग्राम रामपुर, जिला सीहोर नाम: रमेश कुमार")}
+    assert ms["Address"] == "ग्राम रामपुर, जिला सीहोर" and ms["Name"] == "रमेश कुमार"

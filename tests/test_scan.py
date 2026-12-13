@@ -62,3 +62,18 @@ def test_mask():
     assert mask("Aadhaar", "2345 6789 0124") == "XXXXXXXX0124"
     assert mask("Email", "ramesh@gmail.com") == "r***@gmail.com"
     assert mask("Name", "Ramesh Kumar") == "R*** K***"
+
+
+def test_column_false_positives(tmp_path):
+    import openpyxl
+    d = tmp_path / "in"
+    d.mkdir()
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Dashboard Name", "Name", "Owner Name", "Age", "Mobile"])
+    ws.append(["Sales Overview", "Q1 Review", "Anil Sharma", "NA", "-"])
+    ws.append(["Field Tracker", "Budget Plan", "Rekha Verma", "", ""])
+    wb.save(d / "dash.xlsx")
+    st = Scanner(ScanConfig(roots=[str(d)], ocr=False)).run()
+    counts = st.results[0].counts
+    assert counts == {"Name": 2}, counts

@@ -17,7 +17,7 @@ from typing import Callable, Iterator
 from xml.etree import ElementTree as ET
 
 from . import ocr
-from .detectors import classify_header, looks_like_header_row
+from .detectors import classify_header, known_name_token, looks_like_header_row, value_fits
 
 
 class SkipFile(Exception):
@@ -97,6 +97,7 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
     header: list[str] | None = None
     header_types: dict[int, str] = {}
     col_counts: dict[int, int] = {}
+    known: dict[int, int] = {}
     first_row = last_row = None
     for r, row in enumerate(rows):
         if r >= max_rows:
@@ -118,8 +119,10 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
         for c, v in enumerate(cells):
             if not v:
                 continue
-            if c in header_types:
+            if c in header_types and value_fits(header_types[c], v):
                 col_counts[c] = col_counts.get(c, 0) + 1
+                if header_types[c] == "Name" and known_name_token(v):
+                    known[c] = known.get(c, 0) + 1
             starts.append(pos)
             meta.append((ref(r, c), group_of(c)))
             parts.append(v)
@@ -128,6 +131,9 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
         yield Segment(text, ref(r, 0), group_of(0), starts, meta)
     for c, t in header_types.items():
         n = col_counts.get(c, 0)
+        generic = header and header[c].strip().lower().rstrip(":.") in ("name", "names", "naam", "नाम")
+        if t == "Name" and generic and n and known.get(c, 0) / n < 0.2:
+            continue  # a bare "Name" column of things, not people
         if n and first_row is not None:
             loc = (col_label(c, first_row, last_row) if col_label
                    else ref(first_row, c) if first_row == last_row

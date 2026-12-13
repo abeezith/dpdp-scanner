@@ -41,7 +41,7 @@ Organisation laptops hold Word files, spreadsheets, PDFs, slides, scanned images
 | Health | ABHA number, ABHA address, health IDs (UHID, Nikshay, RCH/MCTS, patient ID), health terms on the same line as an identifier | Format + labels |
 | Contact | Mobile (+91, 6-9 start), email, PIN code (with label), address (label) | Pattern + labels |
 | Financial | Bank account (with label or IFSC nearby), IFSC, debit/credit card (Luhn), UPI ID, UAN/PF, ESIC | Pattern + checksum + labels |
-| Personal | Name (labels and honorifics: Name, Mr/Mrs/Smt/Shri, नाम, पिता का नाम, श्री, श्रीमती…), date of birth, age, gender, religion, caste, marital status | Labels in English and Hindi |
+| Personal | Name (name lists for unlabelled First + Surname pairs; labels and honorifics: Name, Mr/Mrs/Smt/Shri, नाम, पिता का नाम, श्री, श्रीमती…), date of birth, age, gender, religion, caste, marital status | Labels in English and Hindi |
 | Employment | Employee ID, salary/CTC | Labels |
 | Business (context) | GSTIN | Checksum |
 | Tables | Column headers such as Name, Mobile, Aadhaar, DOB, Address, नाम, मोबाइल mark the whole column | Header inference |
@@ -81,7 +81,7 @@ CLI for tech staff: `dpdp-scanner scan <paths> --out <dir> [--no-ocr] [--include
 | 5-7 | Fixes, user guide for non-tech staff, release |
 
 ## 10. Known limits
-- Names in free text without a label or honorific are missed (no NER). An optional small model (GLiNER-class, <1 GB) is a later add-on.
+- Names without a label or honorific are found only when both first name and surname are in the built-in Indian name lists (v0.2). An optional small model (GLiNER-class, <1 GB) is a later add-on.
 - 10-digit numbers can look like mobiles; context words reduce this.
 - OCR on i3 is slow (~2-5 s per page); it can be turned off.
 - Server databases (SQL Server, MySQL, PostgreSQL) are flagged, not scanned.

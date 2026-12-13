@@ -30,7 +30,7 @@ jobs:
 
       - name: Build GUI and CLI executables
         run: |
-          pyinstaller --noconfirm --onefile --windowed --name DPDP-Scanner --collect-data docx --collect-data pptx run_gui.py
+          pyinstaller --noconfirm --onefile --windowed --name DPDP-Scanner --collect-data docx --collect-data pptx --collect-data sv_ttk run_gui.py
           pyinstaller --noconfirm --onefile --console --name dpdp-scan --collect-data docx --collect-data pptx run_cli.py
 
       - name: Package lite (no OCR)

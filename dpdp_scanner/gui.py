@@ -1,4 +1,4 @@
-"""Simple Windows desktop UI (Tkinter, ships with Python)."""
+"""Desktop UI (Tkinter + Sun Valley theme for a Windows 11 look)."""
 from __future__ import annotations
 
 import os
@@ -11,7 +11,10 @@ from tkinter import filedialog, messagebox, ttk
 from . import __version__, config, ocr, report, upload
 from .scanner import ScanConfig, Scanner, all_drives, default_roots
 
-PAD = 8
+PAD = 10
+FONT = "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
+ACCENT = "#1f5fbf"
+RISK_COLORS = {"high": "#c0392b", "medium": "#b9770e", "low": "#2e6da4", "none": "#6b7280"}
 
 
 def _open(path: str):
@@ -23,125 +26,172 @@ def _open(path: str):
         subprocess.run(["xdg-open", path])
 
 
+def _apply_theme(root: tk.Tk) -> ttk.Style:
+    try:
+        import sv_ttk
+        sv_ttk.set_theme("light")
+    except Exception:
+        try:
+            ttk.Style(root).theme_use("vista" if sys.platform == "win32" else "clam")
+        except tk.TclError:
+            pass
+    st = ttk.Style(root)
+    st.configure(".", font=(FONT, 10))
+    st.configure("Title.TLabel", font=(FONT, 18, "bold"))
+    st.configure("Sub.TLabel", font=(FONT, 10), foreground="#5b6475")
+    st.configure("TileNum.TLabel", font=(FONT, 20, "bold"))
+    st.configure("TileText.TLabel", font=(FONT, 9), foreground="#5b6475")
+    st.configure("Treeview", rowheight=28, font=(FONT, 10))
+    st.configure("Treeview.Heading", font=(FONT, 10, "bold"))
+    return st
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.cfg0 = config.load()
         self.title(f"DPDP PII Scanner {__version__}")
-        self.geometry("980x680")
-        self.minsize(820, 560)
-        try:
-            ttk.Style(self).theme_use("vista" if sys.platform == "win32" else "clam")
-        except tk.TclError:
-            pass
+        self.geometry("1120x780")
+        self.minsize(900, 640)
+        self.style = _apply_theme(self)
         self.scanner: Scanner | None = None
         self.worker: threading.Thread | None = None
         self.last_report: dict | None = None
+        self._sort_state = ("count", True)
         self._build()
         self.after(300, self._tick)
 
     # ------------------------------------------------------------------ UI
     def _build(self):
-        top = ttk.Frame(self, padding=PAD)
-        top.pack(fill="x")
-        ttk.Label(top, text="Find personal data on this laptop", font=("Segoe UI", 14, "bold")).pack(anchor="w")
-        ttk.Label(top, text="Runs fully offline. The report lists where personal data is; it never copies the data.",
-                  foreground="#555").pack(anchor="w")
+        outer = ttk.Frame(self, padding=(PAD * 2, PAD * 1.5))
+        outer.pack(fill="both", expand=True)
 
-        # Step 1: folders + options
-        f1 = ttk.LabelFrame(self, text="1. What to scan", padding=PAD)
-        f1.pack(fill="x", padx=PAD, pady=(PAD, 0))
-        self.roots = tk.Listbox(f1, height=3)
-        self.roots.grid(row=0, column=0, rowspan=3, sticky="nsew")
+        head = ttk.Frame(outer)
+        head.pack(fill="x")
+        ttk.Label(head, text="DPDP PII Scanner", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(head, text="Finds personal data on this laptop. Works offline. "
+                             "The report shows where data is and never copies it.",
+                  style="Sub.TLabel").pack(anchor="w", pady=(2, 0))
+
+        # ---- What to scan
+        card = ttk.LabelFrame(outer, text=" What to scan ", padding=PAD)
+        card.pack(fill="x", pady=(PAD * 1.5, 0))
+        left = ttk.Frame(card)
+        left.pack(side="left", fill="both", expand=True)
+        self.roots = tk.Listbox(left, height=3, relief="flat", borderwidth=0, highlightthickness=1,
+                                highlightcolor=ACCENT, highlightbackground="#d0d5dd",
+                                font=(FONT, 10), activestyle="none", selectbackground="#dbe7fb",
+                                selectforeground="#111")
+        self.roots.pack(fill="both", expand=True)
         for r in default_roots():
             self.roots.insert("end", r)
-        ttk.Button(f1, text="Add folder…", command=self.add_folder).grid(row=0, column=1, sticky="ew", padx=PAD)
-        ttk.Button(f1, text="All drives", command=self.add_drives).grid(row=1, column=1, sticky="ew", padx=PAD)
-        ttk.Button(f1, text="Remove", command=self.remove_root).grid(row=2, column=1, sticky="ew", padx=PAD)
-        f1.columnconfigure(0, weight=1)
-        opts = ttk.Frame(f1)
-        opts.grid(row=3, column=0, columnspan=2, sticky="w", pady=(PAD, 0))
+        opts = ttk.Frame(left)
+        opts.pack(fill="x", pady=(PAD, 0))
         have_ocr = ocr.available()
         self.v_ocr = tk.BooleanVar(value=self.cfg0["ocr"] and have_ocr)
-        cb = ttk.Checkbutton(opts, text="Read images and scanned PDFs (OCR, slower)" +
-                             ("" if have_ocr else " — OCR not installed"), variable=self.v_ocr)
+        cb = ttk.Checkbutton(opts, text="Read images and scanned PDFs (OCR)" +
+                             ("" if have_ocr else " – not installed"), variable=self.v_ocr)
         cb.pack(side="left")
         if not have_ocr:
             cb.state(["disabled"])
         self.v_appdata = tk.BooleanVar(value=self.cfg0["include_appdata"])
-        ttk.Checkbutton(opts, text="Include AppData", variable=self.v_appdata).pack(side="left", padx=PAD)
-        ttk.Label(opts, text="Skip files over (MB):").pack(side="left", padx=(PAD, 2))
+        ttk.Checkbutton(opts, text="Include AppData", variable=self.v_appdata).pack(side="left", padx=PAD * 2)
+        ttk.Label(opts, text="Skip files over").pack(side="left")
         self.v_max = tk.IntVar(value=self.cfg0["max_file_mb"])
-        ttk.Spinbox(opts, from_=1, to=2000, width=6, textvariable=self.v_max).pack(side="left")
+        ttk.Spinbox(opts, from_=1, to=2000, width=5, textvariable=self.v_max).pack(side="left", padx=4)
+        ttk.Label(opts, text="MB").pack(side="left")
+        btns = ttk.Frame(card)
+        btns.pack(side="right", fill="y", padx=(PAD, 0))
+        for text, cmd in (("Add folder…", self.add_folder), ("All drives", self.add_drives),
+                          ("Remove", self.remove_root)):
+            ttk.Button(btns, text=text, command=cmd, width=14).pack(fill="x", pady=2)
 
-        # Step 2: scan
-        f2 = ttk.LabelFrame(self, text="2. Scan files", padding=PAD)
-        f2.pack(fill="x", padx=PAD, pady=(PAD, 0))
-        self.b_scan = ttk.Button(f2, text="Start scan", command=self.start_scan)
+        # ---- Actions + progress
+        bar = ttk.Frame(outer)
+        bar.pack(fill="x", pady=(PAD * 1.5, 0))
+        self.b_scan = ttk.Button(bar, text="Start scan", style="Accent.TButton", command=self.start_scan, width=14)
         self.b_scan.pack(side="left")
-        self.b_stop = ttk.Button(f2, text="Stop", command=self.stop_scan, state="disabled")
-        self.b_stop.pack(side="left", padx=PAD)
-        self.pb = ttk.Progressbar(f2, mode="indeterminate", length=260)
-        self.pb.pack(side="left", padx=PAD)
-        self.status = ttk.Label(f2, text="Ready.", width=60)
+        self.b_stop = ttk.Button(bar, text="Stop", command=self.stop_scan, state="disabled", width=10)
+        self.b_stop.pack(side="left", padx=(PAD, 0))
+        self.b_clear = ttk.Button(bar, text="Clear results", command=self.clear_results, width=14)
+        self.b_clear.pack(side="left", padx=(PAD, 0))
+        self.pb = ttk.Progressbar(bar, mode="determinate", length=240)
+        self.pb.pack(side="left", padx=PAD * 2)
+        self.status = ttk.Label(bar, text="Ready.", style="Sub.TLabel")
         self.status.pack(side="left", fill="x", expand=True)
 
-        # Step 3: report
-        f3 = ttk.LabelFrame(self, text="3. Report", padding=PAD)
-        f3.pack(side="bottom", fill="x", padx=PAD, pady=(0, PAD))
-        self.b_open = ttk.Button(f3, text="Open report", command=self.open_report, state="disabled")
+        # ---- Summary tiles
+        tiles = ttk.Frame(outer)
+        tiles.pack(fill="x", pady=(PAD * 1.5, 0))
+        self.tiles = {}
+        for key, label in (("scanned", "files scanned"), ("pii", "files with personal data"),
+                           ("high", "high-risk files"), ("items", "PII items found"),
+                           ("dbs", "databases found")):
+            t = ttk.LabelFrame(tiles, padding=(PAD * 1.5, 6))
+            t.pack(side="left", fill="x", expand=True, padx=(0 if not self.tiles else PAD, 0))
+            n = ttk.Label(t, text="0", style="TileNum.TLabel")
+            n.pack(anchor="w")
+            ttk.Label(t, text=label, style="TileText.TLabel").pack(anchor="w")
+            self.tiles[key] = n
+
+        # ---- Report buttons (bottom)
+        rep = ttk.Frame(outer)
+        rep.pack(side="bottom", fill="x", pady=(PAD, 0))
+        self.b_open = ttk.Button(rep, text="Open report", command=self.open_report, state="disabled")
         self.b_open.pack(side="left")
-        self.b_folder = ttk.Button(f3, text="Open report folder", command=self.open_folder, state="disabled")
+        self.b_folder = ttk.Button(rep, text="Open report folder", command=self.open_folder, state="disabled")
         self.b_folder.pack(side="left", padx=PAD)
-        self.b_send = ttk.Button(f3, text="Send report to central server", command=self.send_report,
+        self.b_send = ttk.Button(rep, text="Send report to central server", command=self.send_report,
                                  state="disabled")
         if self.cfg0["server_url"]:
             self.b_send.pack(side="left")
-        self.rep_label = ttk.Label(f3, text=f"Saved to: {self.cfg0['output_dir']}", foreground="#555")
+        self.rep_label = ttk.Label(rep, text=f"Reports are saved in {self.cfg0['output_dir']}", style="Sub.TLabel")
         self.rep_label.pack(side="left", padx=PAD)
 
-        # Notebook: results + databases
-        nb = ttk.Notebook(self)
-        nb.pack(fill="both", expand=True, padx=PAD, pady=PAD)
+        # ---- Results notebook
+        nb = ttk.Notebook(outer)
+        nb.pack(fill="both", expand=True, pady=(PAD * 1.5, 0))
         self.nb = nb
 
-        rf = ttk.Frame(nb)
-        nb.add(rf, text="Files with personal data")
-        cols = ("risk", "total", "types", "type", "path")
-        self.tree = ttk.Treeview(rf, columns=cols, show="headings")
-        for c, w, t in (("risk", 70, "Risk"), ("total", 70, "PII"), ("types", 300, "Main types"),
-                        ("type", 150, "File type"), ("path", 420, "Path")):
-            self.tree.heading(c, text=t)
-            self.tree.column(c, width=w, anchor="w", stretch=c in ("types", "path"))
-        self.tree.tag_configure("high", foreground="#b03a2e")
-        self.tree.tag_configure("medium", foreground="#b9770e")
+        rf = ttk.Frame(nb, padding=4)
+        nb.add(rf, text="  Files with personal data  ")
+        cols = ("risk", "name", "types", "count", "ftype", "path")
+        self.tree = ttk.Treeview(rf, columns=cols, show="headings", selectmode="browse")
+        for c, w, t, anchor in (("risk", 80, "Risk", "w"), ("name", 220, "File name", "w"),
+                                ("types", 300, "PII Type", "w"), ("count", 100, "PII Count", "center"),
+                                ("ftype", 160, "File type", "w"), ("path", 360, "Path", "w")):
+            self.tree.heading(c, text=t, anchor=anchor, command=lambda c=c: self._sort(c))
+            self.tree.column(c, width=w, minwidth=60, anchor=anchor, stretch=c in ("types", "path", "name"))
+        for risk, color in RISK_COLORS.items():
+            self.tree.tag_configure(risk, foreground=color)
         sb = ttk.Scrollbar(rf, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
         self.tree.bind("<Double-1>", self._open_selected)
 
-        df = ttk.Frame(nb)
-        nb.add(df, text="Databases (0)")
+        df = ttk.Frame(nb, padding=4)
+        nb.add(df, text="  Databases (0)  ")
         self.df = df
-        ttk.Label(df, text="Databases found while scanning are listed here first. Tick the ones to scan "
-                           "(click a row), then press Scan selected databases.", foreground="#555"
-                  ).pack(anchor="w", pady=(4, 4))
+        ttk.Label(df, text="Databases found while scanning are listed here first. Click a row to tick or "
+                           "untick it, then press Scan selected databases.", style="Sub.TLabel"
+                  ).pack(anchor="w", pady=(4, 6))
         dcols = ("sel", "kind", "scanned", "note", "path")
         self.dtree = ttk.Treeview(df, columns=dcols, show="headings", height=8)
-        for c, w, t in (("sel", 50, "Scan"), ("kind", 170, "Kind"), ("scanned", 70, "Scanned"),
-                        ("note", 260, "Note"), ("path", 420, "Path")):
-            self.dtree.heading(c, text=t)
+        for c, w, t in (("sel", 60, "Scan"), ("kind", 190, "Kind"), ("scanned", 80, "Scanned"),
+                        ("note", 280, "Note"), ("path", 420, "Path")):
+            self.dtree.heading(c, text=t, anchor="w")
             self.dtree.column(c, width=w, anchor="w", stretch=c in ("note", "path"))
         self.dtree.pack(fill="both", expand=True)
         self.dtree.bind("<Button-1>", self._toggle_db)
-        self.b_db = ttk.Button(df, text="Scan selected databases", command=self.start_db_scan, state="disabled")
+        self.b_db = ttk.Button(df, text="Scan selected databases", style="Accent.TButton",
+                               command=self.start_db_scan, state="disabled")
         self.b_db.pack(anchor="w", pady=PAD)
 
     # -------------------------------------------------------------- actions
     def add_folder(self):
         d = filedialog.askdirectory()
-        if d and d not in self.roots.get(0, "end"):
+        if d and os.path.normpath(d) not in self.roots.get(0, "end"):
             self.roots.insert("end", os.path.normpath(d))
 
     def add_drives(self):
@@ -159,6 +209,7 @@ class App(tk.Tk):
 
     def _busy(self, busy: bool):
         self.b_scan.configure(state="disabled" if busy else "normal")
+        self.b_clear.configure(state="disabled" if busy else "normal")
         self.b_stop.configure(state="normal" if busy else "disabled")
         self.b_db.configure(state="disabled" if busy or not self._scannable_dbs() else "normal")
         if busy:
@@ -166,20 +217,36 @@ class App(tk.Tk):
             self.pb.start(12)
         else:
             self.pb.stop()
-            self.pb.configure(mode="determinate", maximum=1, value=1)
+            self.pb.configure(mode="determinate", maximum=1, value=1 if self.scanner else 0)
 
     def _scannable_dbs(self):
         return [d for d in (self.scanner.state.dbs if self.scanner else []) if d.scannable and not d.scanned]
+
+    def clear_results(self):
+        """Forget the last scan on screen (saved report files stay on disk)."""
+        if self.worker is not None and self.worker.is_alive():
+            return
+        self.scanner = None
+        self.last_report = None
+        self.tree.delete(*self.tree.get_children())
+        self.dtree.delete(*self.dtree.get_children())
+        self.nb.tab(self.df, text="  Databases (0)  ")
+        for n in self.tiles.values():
+            n.configure(text="0")
+        for b in (self.b_open, self.b_folder, self.b_send, self.b_db):
+            b.configure(state="disabled")
+        self.pb.configure(mode="determinate", value=0)
+        self.status.configure(text="Ready.")
+        self.rep_label.configure(text=f"Reports are saved in {self.cfg0['output_dir']}")
+        self.nb.select(0)
 
     def start_scan(self):
         cfg = self._cfg()
         if not cfg.roots:
             messagebox.showinfo("Nothing to scan", "Add at least one folder.")
             return
-        self.tree.delete(*self.tree.get_children())
-        self.dtree.delete(*self.dtree.get_children())
+        self.clear_results()
         self.scanner = Scanner(cfg)
-        self.last_report = None
         self._busy(True)
         self.worker = threading.Thread(target=self._run, daemon=True)
         self.worker.start()
@@ -205,8 +272,7 @@ class App(tk.Tk):
 
     def _write_report(self):
         try:
-            prev = self.last_report["folder"] if self.last_report and self.scanner.state.dbs and \
-                any(d.scanned for d in self.scanner.state.dbs) else None
+            prev = self.last_report["folder"] if self.last_report else None
             self.last_report = report.write(self.scanner.state, self.scanner.cfg, self.cfg0["output_dir"], prev)
         except OSError as e:
             self.after(0, lambda: messagebox.showerror("Could not save report", str(e)))
@@ -228,7 +294,7 @@ class App(tk.Tk):
         if not self.last_report:
             return
         if not messagebox.askyesno("Send report",
-                                   f"Send the report (file names, paths and counts; no personal data values) to\n"
+                                   "Send the report (file names, paths and counts; no personal data values) to\n"
                                    f"{self.cfg0['server_url']} ?"):
             return
         try:
@@ -244,41 +310,48 @@ class App(tk.Tk):
         if sc is not None:
             st = sc.state
             running = self.worker is not None and self.worker.is_alive()
-            if st.files_total and str(self.pb["mode"]) != "determinate" and running:
+            if running and st.files_total and str(self.pb["mode"]) != "determinate":
                 self.pb.stop()
                 self.pb.configure(mode="determinate", maximum=max(st.files_total, 1))
-            if str(self.pb["mode"]) == "determinate":
+            if running and str(self.pb["mode"]) == "determinate":
                 self.pb["value"] = st.files_scanned
             withpii = [r for r in st.results if r.counts]
             if running:
-                cur = st.current if len(st.current) < 70 else "…" + st.current[-68:]
+                cur = st.current if len(st.current) < 60 else "…" + st.current[-58:]
                 if st.files_total:
-                    self.status.configure(text=f"{st.files_scanned}/{st.files_total} files · "
-                                               f"{len(withpii)} with PII · {cur}")
+                    self.status.configure(text=f"{st.files_scanned:,} of {st.files_total:,} files · {cur}")
                 else:
-                    self.status.configure(text=f"Listing files… {st.files_seen} · {cur}")
-            self._refresh_tables(st)
+                    self.status.configure(text=f"Listing files… {st.files_seen:,} · {cur}")
+            self._refresh(st)
             if not running and str(self.b_stop["state"]) == "normal":
                 self._busy(False)
                 done = "Stopped" if st.stopped else "Done"
-                self.status.configure(text=f"{done}. {st.files_scanned} files scanned, {len(withpii)} with "
-                                           f"personal data, {len(st.dbs)} databases flagged.")
+                self.status.configure(text=f"{done}. {st.files_scanned:,} files scanned, "
+                                           f"{len(withpii):,} with personal data.")
                 if self.last_report:
                     for b in (self.b_open, self.b_folder, self.b_send):
                         b.configure(state="normal")
-                    self.rep_label.configure(text=f"Saved to: {self.last_report['folder']}")
+                    self.rep_label.configure(text=f"Saved to {self.last_report['folder']}")
+                self._sort(self._sort_state[0], keep=True)
                 if self._scannable_dbs():
                     self.nb.select(self.df)
         self.after(400, self._tick)
 
-    def _refresh_tables(self, st):
+    def _refresh(self, st):
+        withpii = [r for r in st.results if r.counts]
+        self.tiles["scanned"].configure(text=f"{st.files_scanned:,}")
+        self.tiles["pii"].configure(text=f"{len(withpii):,}")
+        self.tiles["high"].configure(text=f"{sum(1 for r in withpii if r.risk == 'high'):,}")
+        self.tiles["items"].configure(text=f"{sum(r.total for r in withpii):,}")
+        self.tiles["dbs"].configure(text=f"{len(st.dbs):,}")
+
         have = set(self.tree.get_children())
         for i, r in enumerate(st.results):
             iid = f"f{i}"
             if not r.counts:
                 continue
-            top = ", ".join(f"{t} {n}" for t, n in sorted(r.counts.items(), key=lambda x: -x[1])[:4])
-            vals = (r.risk, r.total, top, r.ftype, r.path)
+            types = ", ".join(f"{t} ({n})" for t, n in sorted(r.counts.items(), key=lambda x: -x[1])[:4])
+            vals = (r.risk.capitalize(), r.name, types, r.total, r.ftype, r.path)
             if iid in have:
                 if self.tree.item(iid, "values") != tuple(str(v) for v in vals):
                     self.tree.item(iid, values=vals, tags=(r.risk,))
@@ -288,12 +361,29 @@ class App(tk.Tk):
         for i, d in enumerate(st.dbs):
             iid = f"d{i}"
             vals = ("☑" if d.selected else ("☐" if d.scannable else "—"), d.kind,
-                    "yes" if d.scanned else "no", d.note, d.path)
+                    "Yes" if d.scanned else "No", d.note, d.path)
             if iid in dhave:
                 self.dtree.item(iid, values=vals)
             else:
                 self.dtree.insert("", "end", iid=iid, values=vals)
-        self.nb.tab(self.df, text=f"Databases ({len(st.dbs)})")
+        self.nb.tab(self.df, text=f"  Databases ({len(st.dbs)})  ")
+
+    def _sort(self, col, keep=False):
+        prev_col, desc = self._sort_state
+        if not keep:
+            desc = (not desc) if col == prev_col else col in ("count", "risk")
+        self._sort_state = (col, desc)
+        order = {"High": 3, "Medium": 2, "Low": 1, "None": 0}
+
+        def key(iid):
+            v = self.tree.set(iid, col)
+            if col == "count":
+                return int(v or 0)
+            if col == "risk":
+                return (order.get(v, 0), int(self.tree.set(iid, "count") or 0))
+            return v.lower()
+        for i, iid in enumerate(sorted(self.tree.get_children(), key=key, reverse=desc)):
+            self.tree.move(iid, "", i)
 
     def _toggle_db(self, ev):
         iid = self.dtree.identify_row(ev.y)
@@ -302,13 +392,12 @@ class App(tk.Tk):
         d = self.scanner.state.dbs[int(iid[1:])]
         if d.scannable and not d.scanned:
             d.selected = not d.selected
-            self._refresh_tables(self.scanner.state)
+            self._refresh(self.scanner.state)
 
     def _open_selected(self, _ev):
         sel = self.tree.selection()
         if sel:
-            path = self.tree.item(sel[0], "values")[4]
-            folder = os.path.dirname(path)
+            folder = os.path.dirname(self.tree.set(sel[0], "path"))
             if os.path.isdir(folder):
                 _open(folder)
 

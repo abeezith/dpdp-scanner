@@ -35,5 +35,5 @@ python -m dpdp_scanner scan PATH  # CLI
 | `dpdp_scanner/gui.py`, `cli.py` | Tkinter UI and command line |
 | `server/receiver.py` | Reference central receiver for "Send report" |
 
-## Limits (v0.1)
-Names in free text are found only with a label ("Name:", "नाम:") or honorific (Mr, Smt, श्री, श्रीमती); there is no AI name model yet. Hindi PDFs made with legacy fonts (Kruti Dev etc.) extract as garbled text and are missed unless OCR'd. Server databases are flagged, not scanned.
+## Limits (v0.2)
+Names are found with a label ("Name:", "नाम:"), an honorific (Mr, Smt, श्री, श्रीमती), or, without either, when a known Indian first name is followed by a known surname (lists in `dpdp_scanner/names.py`, English and Hindi; add local names there). Rare names in free text are still missed; there is no AI name model yet. Hindi PDFs made with legacy fonts (Kruti Dev etc.) extract as garbled text and are missed unless OCR'd. Server databases are flagged, not scanned.
