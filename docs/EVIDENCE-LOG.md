@@ -1,0 +1,21 @@
+# Evidence log
+
+Times are IST. Each entry links to the commit and CI run that prove it; laptop files hold values-free summaries only. New entries are added as work completes.
+
+| When (IST) | What | Evidence | Result |
+|---|---|---|---|
+| 13 Dec 2026 13:33 | v0.1: detectors, extractors, databases, report, Tk UI, CLI, Windows build | [commit a709fa5](https://github.com/abeezith/dpdp-scanner/commit/a709fa5) · [CI run 49084995185](https://github.com/abeezith/dpdp-scanner/actions/runs/49084995185) | Build green |
+| 13 Dec 2026 14:51 | v0.2: fewer false alarms, unlabelled Indian names, modern theme | [commit 4f9f2a8](https://github.com/abeezith/dpdp-scanner/commit/4f9f2a8) · [CI run 49092166004](https://github.com/abeezith/dpdp-scanner/actions/runs/49092166004) | Build green; tested on Windows by product owner |
+| 13 Dec 2026 15:20 | v0.3: children, GSTIN/IFSC, online IDs, faces, signatures, GPS, biometrics | [commit 9de63b8](https://github.com/abeezith/dpdp-scanner/commit/9de63b8) · [CI run 49094905783](https://github.com/abeezith/dpdp-scanner/actions/runs/49094905783) | Build green |
+| 13 Dec 2026 15:39 | v0.4: HTML interface (navy and teal) | [commit 3d2a37a](https://github.com/abeezith/dpdp-scanner/commit/3d2a37a) · [CI run 49096597866](https://github.com/abeezith/dpdp-scanner/actions/runs/49096597866) | Build green |
+| 13 Dec 2026 16:24 | v0.5: golden test set and benchmark gate, scan speed, pilot kit | [commit 2e05618](https://github.com/abeezith/dpdp-scanner/commit/2e05618) · [CI run 49100753610](https://github.com/abeezith/dpdp-scanner/actions/runs/49100753610) | Benchmark 100% recall, 100% precision |
+| 13 Dec 2026 17:58 | Manual review of a real PF folder (13 files) compared with v0.4 | Laptop: _claude_review\\comparison_report.html | Gaps found in health columns, IDs, villages, images |
+| 13 Dec 2026 18:02 | v0.6: rules from real PF headers | [commit 5cf714f](https://github.com/abeezith/dpdp-scanner/commit/5cf714f) · [CI run 49109963213](https://github.com/abeezith/dpdp-scanner/actions/runs/49109963213) | Build green |
+| 13 Dec 2026 18:38 | v0.6.1: second pass on the PF folder; health = all care columns (product owner decision) | [commit 8ccfc1a](https://github.com/abeezith/dpdp-scanner/commit/8ccfc1a) · [CI run 49113429246](https://github.com/abeezith/dpdp-scanner/actions/runs/49113429246) | Register counts match manual review |
+| 13 Dec 2026 19:11 | v0.6.3: faces only in photographs, sign-off lines as likely signatures | [commit ca76a05](https://github.com/abeezith/dpdp-scanner/commit/ca76a05) · [CI run 49116764805](https://github.com/abeezith/dpdp-scanner/actions/runs/49116764805) | Build green |
+| 13 Dec 2026 19:20 | Versioned exe and zip names; full zip only | [commit 5108c24](https://github.com/abeezith/dpdp-scanner/commit/5108c24) · [CI run 49117689422](https://github.com/abeezith/dpdp-scanner/actions/runs/49117689422) | Build green after one CI fix |
+| 13 Dec 2026 19:33 | v0.6.4: OCR auto-rotation, 300 dpi scanned pages, 400 pictures per Office file | [commit 3ab41d4](https://github.com/abeezith/dpdp-scanner/commit/3ab41d4) · [commit 9e96f2c](https://github.com/abeezith/dpdp-scanner/commit/9e96f2c) · [CI run 49118998460](https://github.com/abeezith/dpdp-scanner/actions/runs/49118998460) | Build green |
+| 13 Dec 2026 ~19:55 | Accuracy report v0.6.3 against manual review | Laptop: _claude_review\\accuracy_v063.html | Items: recall 99.55%, precision 99.995%; file × type accuracy 93.6% (TP 32, FP 1, FN 9, TN 114) |
+| 13 Dec 2026 20:24 | v0.6.5: Quick scan beside Full scan (product owner request 20:23) | [commit 64853a7](https://github.com/abeezith/dpdp-scanner/commit/64853a7) · [CI run 49124334274](https://github.com/abeezith/dpdp-scanner/actions/runs/49124334274) | Build green; same 200 PII files found, 23% faster on the synthetic set |
+| 13 Dec 2026 23:01–23:19 | Small-model options reviewed: size budget 600 MB, Indian PII models, teacher-student training, vocabularies (ICD, SNOMED CT, LOINC, FHIR, LGD, NIN) | Build thread | Plan: small encoder model on free text; rules stay primary |
+| 13 Dec 2026 23:24 | Product owner: start the small-model track with an agile plan and evidence log | Build thread | Epic E12 and sprints S0–S6 planned (this page, v1.1) |
