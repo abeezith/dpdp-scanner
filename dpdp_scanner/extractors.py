@@ -19,7 +19,7 @@ from xml.etree import ElementTree as ET
 from . import media, ocr
 from .media import DirectHit
 from .detectors import (classify_header, is_minor, known_name_token, looks_like_header_row, norm_header,
-                        possible_aadhaar, value_fits, weak_name_header)
+                        implausible_age_date, possible_aadhaar, value_fits, weak_name_header)
 
 
 class SkipFile(Exception):
@@ -124,6 +124,7 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
     minors: dict[int, int] = {}
     embedded_ids: dict[int, int] = {}
     bad_cells: dict[int, int] = {}
+    odd_dates: dict[int, int] = {}
     maybe_uid: dict[int, int] = {}
     first_row = last_row = None
     for r, row in enumerate(rows):
@@ -157,7 +158,9 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
                 col_counts[c] = col_counts.get(c, 0) + 1
                 if header_types[c] == "Name" and known_name_token(v):
                     known[c] = known.get(c, 0) + 1
-                if header_types[c] in ("Age", "Date of birth") and is_minor(header_types[c], v):
+                if header_types[c] == "Age" and implausible_age_date(v):
+                    odd_dates[c] = odd_dates.get(c, 0) + 1  # a registration/LMP date typed into Age
+                elif header_types[c] in ("Age", "Date of birth") and is_minor(header_types[c], v):
                     minors[c] = minors.get(c, 0) + 1
                 if header_types[c] == "Name" and _NAME_ID.search(v):
                     embedded_ids[c] = embedded_ids.get(c, 0) + 1
@@ -176,6 +179,9 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
             return known.get(c, 0) / col_counts[c] >= 0.2
         return True
     has_person = any(_ident(c) for c in header_types)
+    for c, n_odd in odd_dates.items():
+        yield SkipFile(f"data quality: {n_odd} dates in column '{norm_header(header[c])}' would mean an age under 10; "
+                       "probably another date typed in, not counted as children")
     for c, n_bad in bad_cells.items():
         yield SkipFile(f"data quality: {n_bad} cells in column '{norm_header(header[c])}' are not valid "
                        "mobile numbers (wrong length, #VALUE!, ####) and were not counted")

@@ -210,3 +210,33 @@ def biometric_file(path: str) -> str | None:
     if BIOMETRIC_NAME.search(name):
         return "File name suggests biometric data"
     return None
+
+
+def diagnose(img, label: str) -> list[str]:
+    """Numbers only (no pixels): what the face and signature checks see in one image."""
+    import numpy as np
+    out = []
+    det = _face_detector()
+    w, h = img.size
+    line = f"{label}: {w}x{h}"
+    if det is not None and min(w, h) >= MIN_SIDE:
+        scale = min(1.0, MAX_SIDE / max(w, h))
+        im = img.resize((max(1, int(w * scale)), max(1, int(h * scale)))) if scale < 1 else img
+        arr = np.asarray(im.convert("RGB"))[:, :, ::-1].copy()
+        det.setInputSize((arr.shape[1], arr.shape[0]))
+        old = det.getScoreThreshold()
+        det.setScoreThreshold(0.5)
+        try:
+            _, faces = det.detect(arr)
+        finally:
+            det.setScoreThreshold(old)
+        side = min(arr.shape[:2])
+        for f in (faces if faces is not None else []):
+            x, y, fw, fh = (int(max(0, v)) for v in f[:4])
+            crop = arr[y:y + fh, x:x + fw]
+            q = (crop[:: max(1, fh // 48), :: max(1, fw // 48)] // 16).reshape(-1, 3) if crop.size else crop
+            cols = len(np.unique(q, axis=0)) if crop.size else 0
+            line += f" | face score={f[-1]:.2f} size={min(fw, fh) / side:.3f} colours={cols}"
+    line += f" | counted faces={count_faces(img)} signature={looks_like_signature(img)}"
+    out.append(line)
+    return out

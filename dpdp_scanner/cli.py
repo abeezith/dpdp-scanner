@@ -30,7 +30,38 @@ def main(argv=None) -> int:
     b.add_argument("--files", type=int, default=300)
     b.add_argument("--seed", type=int, default=2026)
     b.add_argument("--out", default=cfg0["output_dir"], help="where to write the golden set and results")
+    dg = sub.add_parser("diagnose-images", help="numbers the face/signature checks see (no image content)")
+    dg.add_argument("paths", nargs="+")
     a = ap.parse_args(argv)
+    if a.cmd == "diagnose-images":
+        import io
+        import os
+        import zipfile
+        from PIL import Image
+        from . import media
+        for p in a.paths:
+            ext = os.path.splitext(p)[1].lower()
+            try:
+                if ext in (".docx", ".pptx", ".xlsx"):
+                    with zipfile.ZipFile(p) as z:
+                        for n in z.namelist():
+                            if "/media/" in n and n.lower().endswith((".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp")):
+                                for line in media.diagnose(Image.open(io.BytesIO(z.read(n))), f"{os.path.basename(p)}:{os.path.basename(n)}"):
+                                    print(line)
+                elif ext == ".pdf":
+                    from . import extractors
+                    import pypdfium2 as pdfium
+                    doc = pdfium.PdfDocument(p)
+                    for i in range(len(doc)):
+                        img = doc[i].render(scale=2).to_pil()
+                        for line in media.diagnose(img, f"{os.path.basename(p)}:page {i + 1}"):
+                            print(line)
+                else:
+                    for line in media.diagnose(Image.open(p), os.path.basename(p)):
+                        print(line)
+            except Exception as e:
+                print(f"{os.path.basename(p)}: error {type(e).__name__}: {e}")
+        return 0
     if a.cmd == "benchmark":
         import os
         from datetime import datetime

@@ -347,6 +347,7 @@ HI_STOP = {
 }
 
 
+ASHWIN_RX = re.compile(r"(?<![A-Za-z0-9])[AF]1\d{7}(?![A-Za-z0-9])")  # Bihar ASHWIN / facilitator IDs
 ROLE_NAME_RX = re.compile(r"\b(?:CHO|ANM|ASHA|AWW|MPW|CHW|Sahiya|Didi)\s*(?:ji\s+)?[-:,]?\s*([A-Z][a-z]{2,})(?:\s+([A-Z][a-z]{2,}))?")
 
 
@@ -472,6 +473,16 @@ def mobile_ok(value: str) -> bool:
     elif len(d) == 11 and d.startswith("0"):
         d = d[1:]
     return len(d) == 10 and d[0] in "6789" and len(set(d)) > 2
+
+
+def implausible_age_date(value: str) -> bool:
+    """A date in an Age column giving an age under 10 (e.g. an LMP or registration date)."""
+    import datetime as _dt
+    v = normalise(str(value))
+    if not _DATEISH.search(v):
+        return False
+    years = re.findall(r"(?<!\d)((?:19|20)\d{2})(?!\d)", v)
+    return bool(years) and _dt.date.today().year - int(years[0]) < 10
 
 
 def possible_aadhaar(value: str) -> bool:
@@ -684,12 +695,14 @@ def detect(text: str) -> list[Match]:
 
     for s_, e_, v_ in find_unlabelled_names(t):
         _add(out, "Name", MEDIUM, s_, e_, v_)
+    for m in ASHWIN_RX.finditer(t):
+        _add(out, "Employee ID", MEDIUM, m.start(), m.end(), m.group(0))
     # "CHO Priya", "ASHA Sunita Devi": a worker's role followed by a known first name
     for m in ROLE_NAME_RX.finditer(t):
         if m.group(1).lower() in FIRST_NAMES:
             end = m.end(2) if m.group(2) and (m.group(2).lower() in SURNAMES or m.group(2) in ("Devi", "Kumari")) \
                 else m.end(1)
-            _add(out, "Name", MEDIUM, m.start(1), end, t[m.start(1):end])
+            _add(out, "Name", MEDIUM, m.start(1), end, t[m.start(1):end], role=True)
 
     out = _resolve_overlaps(out)
 
@@ -700,7 +713,9 @@ def detect(text: str) -> list[Match]:
 
     # --- Health linkage: health term near an identifier on the same line ---
     if out and _has(HEALTH_TERMS, low):
-        ids = [x for x in out if x.category in ("Government ID", "Contact", "Health", "Personal")]
+        # a worker named in a programme story ("CHO Priya") does not make the story someone's health record
+        ids = [x for x in out if x.category in ("Government ID", "Contact", "Health", "Personal")
+               and not x.extra.get("role")]
         if ids:
             for line_m in re.finditer(r"[^\n]+", low):
                 line = line_m.group(0)
@@ -748,7 +763,7 @@ HEADER_RULES = [
                     r"blood ?pressure|\bbp\b|\bhb\b|ha?emoglobin|\bhrp\b|high ?risk|\banc\b|\bpnc\b|delivery|"
                     r"gestation|trimester|\btt ?\d?\b|\bifa\b|still ?birth|abortion|miscarriage|caesarean|"
                     r"\bc-?section|birth ?weight|immuni[sz]|vaccin|syphilis|hbsag|\bvdrl\b|treatment|complication|"
-                    r"referr|ref+er+al|systolic|diastolic|categori[sz]ation ?\( ?mild|follow-? ?up date|counsell?ing|"
+                    r"referr|ref+er+al|ref+er+ed|systolic|diastolic|categori[sz]ation ?\( ?mild|follow-? ?up date|counsell?ing|"
                     r"ambulance|admission|\bkit given|jacha|janani|\bjsy\b|\bjssk\b|place of anc|"
                     r"(?<![\u0900-\u097F])प्रसव|(?<![\u0900-\u097F])गर्भ|(?<![\u0900-\u097F])रोग(?![\u0900-\u097F])|(?<![\u0900-\u097F])बीमारी(?![\u0900-\u097F])|(?<![\u0900-\u097F])निदान(?![\u0900-\u097F])"),
     ("Mobile", r"mobile|\bmob\b|phone|contact ?(?:no|number)|whatsapp|(?<![\u0900-\u097F])मोबाइल(?![\u0900-\u097F])|(?<![\u0900-\u097F])फोन(?![\u0900-\u097F])|(?<![\u0900-\u097F])संपर्क(?![\u0900-\u097F])"),
@@ -822,7 +837,7 @@ def weak_name_header(header: str) -> bool:
 
 def classify_header(header: str) -> str | None:
     h = norm_header(header)
-    if not h or len(h) > 60:
+    if not h or len(h) > 110:
         return None
     if PERSON_NAME_HEADER.match(h):
         return "Name"  # before other rules: "Name of Pregnant women" is a name, not health data
