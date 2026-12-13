@@ -451,7 +451,6 @@ def ext_pdf(path: str, opt: Options):
     except Exception as e:
         raise SkipFile(f"cannot open PDF ({type(e).__name__})")
     yield from _pdf_signatures(reader)
-    yield from _pdf_images(reader, n)
     ocr_pages = []
     for i in range(n):
         try:
@@ -462,6 +461,9 @@ def ext_pdf(path: str, opt: Options):
             ocr_pages.append(i)
             continue
         yield Segment(text, f"page {i + 1}")
+    # Images and OCR are slow, so they come after the text layer (a quick scan
+    # usually stops before reaching them).
+    yield from _pdf_images(reader, n)
     if ocr_pages and opt.ocr and ocr.available():
         for i in ocr_pages[:opt.max_ocr_pages]:
             img = ocr.render_pdf_page(path, i, dpi=300)  # small print in scanned tables

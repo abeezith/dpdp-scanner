@@ -80,7 +80,7 @@ class Api:
         if not roots:
             return {"ok": False, "error": "Add at least one folder."}
         cfg = ScanConfig(roots=roots, ocr=bool(opts.get("ocr")), include_appdata=bool(opts.get("include_appdata")),
-                         max_file_mb=int(opts.get("max_file_mb") or 100))
+                         max_file_mb=int(opts.get("max_file_mb") or 100), quick=opts.get("mode") == "quick")
         self.clear()
         self.scanner = Scanner(cfg)
 

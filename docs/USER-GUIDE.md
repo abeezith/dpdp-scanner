@@ -6,21 +6,23 @@ The scanner finds personal data on this laptop and lists **where** it is. It wor
 1. Unzip the folder anywhere (for example `C:\DPDP-Scanner`). Keep the `tesseract` folder next to the program if you have the full version; it reads images and scanned PDFs.
 2. Double-click **DPDP-Scanner-v<version>.exe** (for example DPDP-Scanner-v0.6.3.exe). If Windows SmartScreen warns, choose *More info → Run anyway* (the program is not code-signed yet).
 3. **What to scan**: your user folder is already listed. Use *Add folder…* or *All drives* to change it.
-4. Press **Start scan**. You can keep working; press *Stop* any time (a report of what was scanned is still saved).
-5. When it finishes, open the **Databases** tab. Databases found on the laptop are listed there first. Tick the ones to scan and press **Scan selected databases**.
-6. Press **Open report**. The report is also saved in `Documents\DPDP_Scans\DPDP_Scan_<laptop>_<time>\`:
+4. **Scan type** (under Options): **Full** lists every PII item and where it is. **Quick** only finds *which files* hold PII: it stops reading each file at the first PII it finds, so it is faster on big sheets, slides and scanned PDFs, but counts and locations in the report are incomplete. Files without PII are still read fully.
+5. Press **Start scan**. You can keep working; press *Stop* any time (a report of what was scanned is still saved).
+6. When it finishes, open the **Databases** tab. Databases found on the laptop are listed there first. Tick the ones to scan and press **Scan selected databases**.
+7. Press **Open report**. The report is also saved in `Documents\DPDP_Scans\DPDP_Scan_<laptop>_<time>\`:
    - `report.html`: summary to read
    - `findings.csv`: one row per finding (file, type, path, location, PII type)
    - `summary.csv`: one row per file with counts by PII type
    - `databases.csv`: databases found
    - `report.json`: for the central server
-7. If IT has set it up, press **Send report to central server**.
+8. If IT has set it up, press **Send report to central server**.
 
 ## Command line (tech staff)
 ```
 dpdp-scan scan                         # your user folder
 dpdp-scan scan D:\Data E:\ --include-db
 dpdp-scan scan --all-drives --no-ocr --out D:\reports
+dpdp-scan scan D:\Data --quick           # only which files hold PII (faster)
 dpdp-scan scan --send                  # also send to server_url
 ```
 

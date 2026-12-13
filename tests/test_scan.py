@@ -86,3 +86,16 @@ def test_child_column(tmp_path):
     st = Scanner(ScanConfig(roots=[str(d)], ocr=False)).run()
     assert st.results[0].counts.get("Child (under 18)") == 2
     assert st.results[0].risk == "high"
+
+
+def test_quick_scan_stops_at_first_pii(tmp_path):
+    rows = ["Name,Mobile,PAN"] + [f"Person {i},98765432{i:02d},ABCPE{1000 + i}F" for i in range(50)]
+    (tmp_path / "staff.csv").write_text("\n".join(rows), encoding="utf-8")
+    (tmp_path / "notes.txt").write_text("nothing personal here\n" * 20, encoding="utf-8")
+    full = Scanner(ScanConfig(roots=[str(tmp_path)], ocr=False)).run()
+    quick = Scanner(ScanConfig(roots=[str(tmp_path)], ocr=False, quick=True)).run()
+    f = {r.name: r for r in full.results if r.counts}
+    q = {r.name: r for r in quick.results if r.counts}
+    assert set(f) == set(q) == {"staff.csv"}
+    assert q["staff.csv"].total < f["staff.csv"].total
+    assert any("quick scan" in n for n in q["staff.csv"].notes)

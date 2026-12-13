@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from . import databases
-from .detectors import CATEGORIES, HIGH, MEDIUM, SUPPORTED_SCRIPTS, detect, script_counts
+from .detectors import CATEGORIES, HIGH, LOW, MEDIUM, SUPPORTED_SCRIPTS, detect, script_counts
 from . import media
 from .extractors import ColumnHit, Options, Segment, SkipFile, file_type
 from .media import DirectHit
@@ -78,6 +78,7 @@ class ScanConfig:
     max_rows: int = 200_000
     max_ocr_pages: int = 30
     report_empty: bool = False
+    quick: bool = False  # stop reading a file at its first confident PII finding
 
 
 # --------------------------------------------------------------------------
@@ -181,8 +182,24 @@ ID_TYPES = {"Aadhaar", "Aadhaar VID", "PAN", "Voter ID", "Passport", "Driving li
             "Employee ID", "IMEI", "Device ID", "User ID"}
 
 
-def analyse_segments(res: FileResult, items) -> None:
-    """Run detectors over extractor output and fill *res*."""
+QUICK_NOTE = "quick scan: stopped at the first PII found, so counts and locations are incomplete"
+
+
+def analyse_segments(res: FileResult, items, quick: bool = False) -> None:
+    """Run detectors over extractor output and fill *res*.
+
+    With *quick*, reading stops at the first medium/high-confidence finding:
+    the file is known to hold PII, and the rest of it (often images or OCR,
+    which come last) is never read."""
+    try:
+        _analyse(res, items, quick)
+    finally:
+        close = getattr(items, "close", None)
+        if close:
+            close()
+
+
+def _analyse(res: FileResult, items, quick: bool) -> None:
     grouped: dict = {}     # (type, group) -> FindingRow
     detail_n: dict = {}
     col_hits: list[ColumnHit] = []
@@ -198,11 +215,16 @@ def analyse_segments(res: FileResult, items) -> None:
             res.counts[item.pii_type] = res.counts.get(item.pii_type, 0) + item.count
             res.findings.append(FindingRow(item.pii_type, CATEGORIES.get(item.pii_type, "Other"),
                                            item.confidence, item.location, item.note, item.count))
+            if quick and item.confidence != LOW:
+                break
             continue
         seg: Segment = item
         for k, v in script_counts(seg.text).items():
             scripts[k] = scripts.get(k, 0) + v
+        enough = False
         for m in detect(seg.text):
+            if quick and m.confidence != LOW:
+                enough = True
             loc, grp = seg.locate(m.start)
             res.counts[m.pii_type] = res.counts.get(m.pii_type, 0) + 1
             if grp is not None:
@@ -227,6 +249,8 @@ def analyse_segments(res: FileResult, items) -> None:
             elif n == MAX_DETAIL_PER_TYPE:
                 res.notes.append(f"more than {MAX_DETAIL_PER_TYPE} {m.pii_type} findings; "
                                  "only the first are listed (counts are complete)")
+        if enough:
+            break
     # A column labelled as one ID type wins over value guesses of another ID type
     # (e.g. a 12-digit account number that happens to pass the Aadhaar checksum).
     for ch in col_hits:
@@ -263,6 +287,8 @@ def analyse_segments(res: FileResult, items) -> None:
         res.findings.append(FindingRow(ch.pii_type, CATEGORIES.get(ch.pii_type, "Other"), MEDIUM,
                                        f"{ch.location} ({ch.count} cells)",
                                        f"column '{ch.header}'", ch.count, ch.group))
+    if quick and res.counts:
+        res.notes.append(QUICK_NOTE)
     res.languages = {k: v for k, v in scripts.items() if v >= 20}
     for lang, n in res.languages.items():
         if lang == "English/Latin" or lang in SUPPORTED_SCRIPTS:
@@ -310,7 +336,7 @@ def scan_file(path: str, cfg: ScanConfig) -> FileResult | None:
         res.counts["Biometric"] = 1
         res.findings.append(FindingRow("Biometric", CATEGORIES["Biometric"], "low", "file name", bio))
     try:
-        analyse_segments(res, fn(path, opt))
+        analyse_segments(res, fn(path, opt), cfg.quick)
     except SkipFile as e:
         res.status = "skipped"
         res.notes.append(str(e))
@@ -331,7 +357,7 @@ def scan_database(item: databases.DBItem, cfg: ScanConfig) -> FileResult:
         mod = ""
     res = FileResult(item.path, os.path.basename(item.path), f"Database ({item.kind})", item.size, mod)
     try:
-        analyse_segments(res, databases.scan_db(item, cfg.max_rows))
+        analyse_segments(res, databases.scan_db(item, cfg.max_rows), cfg.quick)
         item.scanned = True
     except SkipFile as e:
         res.status = "skipped"

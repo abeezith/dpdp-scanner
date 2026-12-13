@@ -21,6 +21,8 @@ def main(argv=None) -> int:
     s.add_argument("--all-drives", action="store_true", help="scan all fixed and USB drives")
     s.add_argument("--out", default=cfg0["output_dir"], help="report folder")
     s.add_argument("--no-ocr", action="store_true", help="skip images and scanned PDFs")
+    s.add_argument("--quick", action="store_true",
+                   help="only find which files hold PII (stops at the first find in each file; faster)")
     s.add_argument("--include-db", action="store_true", help="also scan SQLite/DBF/Access databases found")
     s.add_argument("--include-appdata", action="store_true")
     s.add_argument("--max-file-mb", type=int, default=cfg0["max_file_mb"])
@@ -85,7 +87,7 @@ def main(argv=None) -> int:
 
     roots = all_drives() if a.all_drives else (a.paths or default_roots())
     cfg = ScanConfig(roots=roots, ocr=not a.no_ocr and cfg0["ocr"],
-                     include_appdata=a.include_appdata, max_file_mb=a.max_file_mb)
+                     include_appdata=a.include_appdata, max_file_mb=a.max_file_mb, quick=a.quick)
 
     def progress(st):
         if st.files_total:

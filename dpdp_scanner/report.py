@@ -83,7 +83,8 @@ def build(state, cfg) -> dict:
     files_with_pii = [r for r in state.results if r.counts]
     return {
         "meta": {**_machine(), "started": state.started, "finished": state.finished,
-                 "roots": cfg.roots, "ocr": cfg.ocr, "stopped_early": state.stopped,
+                 "roots": cfg.roots, "ocr": cfg.ocr,
+                 "mode": "quick" if getattr(cfg, "quick", False) else "full", "stopped_early": state.stopped,
                  "files_found": state.files_total, "files_scanned": state.files_scanned,
                  "elapsed_seconds": round(state.elapsed, 1)},
         "performance": performance(state),
@@ -209,7 +210,7 @@ table{{background:#fff}} h2{{color:#10294D}}
 </style></head><body>
 <div class=top><h1>DPDP personal data scan</h1>
 <div class=meta>Laptop <b>{e(m['hostname'])}</b> · user {e(m['user'])} · {e(m['started'])} to {e(m['finished'])} ·
-folders: {e(', '.join(m['roots']))} · OCR {'on' if m['ocr'] else 'off'} · v{e(m['tool_version'])}
+folders: {e(', '.join(m['roots']))} · OCR {'on' if m['ocr'] else 'off'} · {'<b>Quick scan</b> (files with PII only; counts incomplete)' if m.get('mode') == 'quick' else 'Full scan'} · v{e(m['tool_version'])}
 {' · <b>stopped early</b>' if m['stopped_early'] else ''}</div></div>
 <main><div class=cards>
 <div class=card><b>{m['files_scanned']}</b>files scanned</div>

@@ -94,6 +94,8 @@ class App(tk.Tk):
         cb.pack(side="left")
         if not have_ocr:
             cb.state(["disabled"])
+        self.v_quick = tk.BooleanVar(value=False)
+        ttk.Checkbutton(opts, text="Quick scan (files with PII only)", variable=self.v_quick).pack(side="left", padx=PAD * 2)
         self.v_appdata = tk.BooleanVar(value=self.cfg0["include_appdata"])
         ttk.Checkbutton(opts, text="Include AppData", variable=self.v_appdata).pack(side="left", padx=PAD * 2)
         ttk.Label(opts, text="Skip files over").pack(side="left")
@@ -205,7 +207,8 @@ class App(tk.Tk):
 
     def _cfg(self) -> ScanConfig:
         return ScanConfig(roots=list(self.roots.get(0, "end")), ocr=self.v_ocr.get(),
-                          include_appdata=self.v_appdata.get(), max_file_mb=int(self.v_max.get() or 100))
+                          include_appdata=self.v_appdata.get(), max_file_mb=int(self.v_max.get() or 100),
+                          quick=self.v_quick.get())
 
     def _busy(self, busy: bool):
         self.b_scan.configure(state="disabled" if busy else "normal")

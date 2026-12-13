@@ -65,6 +65,9 @@ svg{flex:none}
 .switch input:checked+i{background:var(--teal-500)}
 .switch input:checked+i:before{transform:translateX(18px)}
 .switch input:disabled+i{opacity:.5}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:#fff;font:inherit;font-size:13px;padding:6px 12px;cursor:pointer;color:var(--muted)}
+.seg button.on{background:var(--teal-600);color:#fff}
 .num{width:76px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;text-align:right}
 .actions{display:flex;flex-direction:column;gap:8px}
 .trust{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:8px}
@@ -198,6 +201,8 @@ td .path{color:var(--faint);font-size:12px;max-width:420px;overflow:hidden;text-
 
     <section class="card">
       <h3 class="h">Options</h3>
+      <div class="opt"><div><b>Scan type</b><small id="modeNote">Every PII item and where it is</small></div>
+        <div class="seg" id="mode"><button type="button" data-v="full" class="on">Full</button><button type="button" data-v="quick">Quick</button></div></div>
       <div class="opt"><div><b>Read images and scanned PDFs</b><small id="ocrNote">Text recognition in English and Hindi</small></div>
         <label class="switch"><input type="checkbox" id="ocr"><i></i></label></div>
       <div class="opt"><div><b>Include app data</b><small>Hidden program folders (slower)</small></div>
@@ -415,12 +420,16 @@ async function boot(){
   roots = cfg.roots.slice(); renderFolders();
   $("#ocr").checked = cfg.ocr; $("#ocr").disabled = !cfg.ocr_available;
   if (!cfg.ocr_available) $("#ocrNote").textContent = "Not installed in this version (use the full download)";
+  document.querySelectorAll("#mode button").forEach(b => b.onclick = () => {
+    document.querySelectorAll("#mode button").forEach(x => x.classList.toggle("on", x === b));
+    $("#modeNote").textContent = b.dataset.v === "quick" ? "Only which files hold PII (faster)" : "Every PII item and where it is";
+  });
   $("#appdata").checked = cfg.include_appdata; $("#maxmb").value = cfg.max_file_mb;
   if (cfg.can_send) $("#send").hidden = false;
   $("#addFolder").onclick = async () => { const f = await api.pick_folder(); if (f && !roots.includes(f)) { roots.push(f); renderFolders(); } };
   $("#allDrives").onclick = async () => { roots = await api.all_drives(); renderFolders(); };
   $("#start").onclick = async () => {
-    const r = await api.start_scan({roots, ocr: $("#ocr").checked, include_appdata: $("#appdata").checked, max_file_mb: +$("#maxmb").value || 100});
+    const r = await api.start_scan({roots, ocr: $("#ocr").checked, include_appdata: $("#appdata").checked, mode: $("#mode .on").dataset.v, max_file_mb: +$("#maxmb").value || 100});
     if (!r.ok) toast(r.error); else { setTab("files"); closeDetails(); poll(); }
   };
   $("#stop").onclick = () => { api.stop(); $("#status").textContent = "Stopping…"; };
