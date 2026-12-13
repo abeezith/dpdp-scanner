@@ -89,3 +89,12 @@ def test_logo_is_not_a_signature():
     pts = [(20 + i * 6, 60 + int(25 * ((-1) ** i) * (i % 5) / 5)) for i in range(60)]
     d.line(pts, fill=(10, 10, 60), width=2)
     assert looks_like_signature(sig)
+
+
+def test_flat_poster_has_no_photo_faces():
+    from PIL import Image, ImageDraw
+    from dpdp_scanner.media import count_faces, image_stats
+    p = Image.new("RGB", (800, 1000), (250, 230, 200))
+    d = ImageDraw.Draw(p)
+    d.ellipse((200, 200, 600, 600), fill=(240, 190, 150))
+    assert image_stats(p)[1] >= 0.5 and count_faces(p) == 0

@@ -416,7 +416,7 @@ def _embedded_images(path: str, prefix: str, opt: Options):
 
 SIGNOFF_RX = re.compile(
     r"yours (?:sincerely|faithfully|truly)|sincerely yours|\bsd/-|\(signature\)|signature of|authori[sz]ed signatory|"
-    r"विश्वासभाजन|भवदीय|हस्ताक्षर|ह०|ह\./", re.I)
+    r"copy to|copy forwarded|विश्वासभाजन|भवदीय|हस्ताक्षर|प्रतिलिपि|ह०|ह\./", re.I)
 
 
 def _signoff(text: str, where: str):

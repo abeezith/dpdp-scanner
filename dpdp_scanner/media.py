@@ -15,7 +15,9 @@ from functools import lru_cache
 
 MAX_SIDE = 960          # downscale before face detection (speed on i3)
 MIN_SIDE = 80           # ignore icons and thumbnails
-FACE_SCORE = 0.85
+PHOTO_TOP8_MAX = 0.5    # 8 commonest colours cover half the image or more: not a photograph
+                        # (measured on PF files: photos/collages 0.15-0.30, posters/cards/scans 0.54-0.96)
+FACE_SCORE = 0.80
 
 BIOMETRIC_EXT = {
     "wsq": "Fingerprint image (WSQ)", "ansi": "Biometric template (ANSI)", "fir": "Fingerprint template",
@@ -70,6 +72,8 @@ def faces_available() -> bool:
 def count_faces(img) -> int:
     """*img* is a PIL image. Returns the number of real (photographed) faces found."""
     w, h = img.size
+    if image_stats(img)[1] >= PHOTO_TOP8_MAX:
+        return 0  # poster, infographic, card or document photo: drawn faces, not people's photos
     n = _count_faces_once(img)
     if n == 0 and max(w, h) > 1400 and min(w, h) >= 2 * MIN_SIDE:
         # a photo collage: faces get too small after downscaling, so look at the four quarters too
@@ -111,7 +115,8 @@ def _count_faces_once(img) -> int:
         return 0
     side = min(arr.shape[0], arr.shape[1])
     # ignore specks: a face must be at least 4% of the shorter side
-    return int(sum(1 for f in faces if min(f[2], f[3]) >= 0.04 * side and _photo_like(arr, f)))
+    # small faces are fine once the whole image is a photo (collages); ignore specks below 1.2%
+    return int(sum(1 for f in faces if min(f[2], f[3]) >= 0.012 * side))
 
 
 def looks_like_signature(img) -> bool:
