@@ -18,7 +18,8 @@ from xml.etree import ElementTree as ET
 
 from . import media, ocr
 from .media import DirectHit
-from .detectors import classify_header, is_minor, known_name_token, looks_like_header_row, value_fits
+from .detectors import (classify_header, is_minor, known_name_token, looks_like_header_row, norm_header,
+                        value_fits, weak_name_header)
 
 
 class SkipFile(Exception):
@@ -86,6 +87,12 @@ def _cell_str(v) -> str:
     return str(v).strip()
 
 
+IDENTIFYING = {"Name", "Mobile", "Email", "Aadhaar", "Aadhaar VID", "PAN", "Voter ID", "Passport",
+               "Driving licence", "Ration card", "ABHA number", "ABHA address", "Health ID", "Employee ID",
+               "Bank account", "UAN / PF", "ESIC", "Date of birth", "Card number", "UPI ID", "User ID"}
+QUASI = {"Health data", "Age", "Gender", "Religion", "Caste", "Marital status", "Address", "PIN code"}
+
+
 def _plain_header(cells: list) -> bool:
     """First multi-cell row made only of short labels, none of which names PII."""
     vals = [v.strip() for v in cells if v and v.strip()]
@@ -123,7 +130,7 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
         if header is None and ((force_header and r == 0) or (r < 10 and looks_like_header_row(cells))):
             header = cells
             for c, h in enumerate(cells):
-                t = classify_header(h)
+                t = classify_header(h) or ("Name" if weak_name_header(h) else None)
                 if t:
                     header_types[c] = t
             continue
@@ -146,9 +153,21 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
             pos += len(v) + 1
         text = "\t".join(parts)
         yield Segment(text, ref(r, 0), group_of(0), starts, meta)
+    # Health, age, village etc. are personal data only when the table also identifies people
+    # (an aggregate HMIS sheet with "PW with age 15-19" or "Hb<7" columns is not).
+    def _ident(c):
+        if header_types[c] not in IDENTIFYING or not col_counts.get(c):
+            return False
+        if header_types[c] == "Name" and not classify_header(header[c]):
+            return known.get(c, 0) / col_counts[c] >= 0.2
+        return True
+    has_person = any(_ident(c) for c in header_types)
     for c, t in header_types.items():
+        if t in QUASI and not has_person:
+            continue
         n = col_counts.get(c, 0)
-        generic = header and header[c].strip().lower().rstrip(":.") in ("name", "names", "naam", "नाम")
+        generic = header and (norm_header(header[c]).lower().rstrip(":") in ("name", "names", "naam", "नाम")
+                              or not classify_header(header[c]))
         if t == "Name" and generic and n and known.get(c, 0) / n < 0.2:
             continue  # a bare "Name" column of things, not people
         if n and first_row is not None:

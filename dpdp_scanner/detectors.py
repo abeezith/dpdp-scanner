@@ -215,14 +215,14 @@ F = re.IGNORECASE
 DEV = r"ऀ-ॿ"
 
 RX = {
-    "aadhaar": re.compile(r"(?<![\d\w])([2-9]\d{3})([ \-]?)(\d{4})\2(\d{4})(?![\d\w])"),
-    "vid": re.compile(r"(?<![\d\w])(\d{4}[ \-]?\d{4}[ \-]?\d{4}[ \-]?\d{4})(?![\d\w])"),
+    "aadhaar": re.compile(r"(?<![\d\w])(?<!\d\.)([2-9]\d{3})([ \-]?)(\d{4})\2(\d{4})(?![\d\w])(?!\.\d)"),
+    "vid": re.compile(r"(?<![\d\w])(?<!\d\.)(\d{4}[ \-]?\d{4}[ \-]?\d{4}[ \-]?\d{4})(?![\d\w])(?!\.\d)"),
     "pan": re.compile(r"(?<![A-Za-z0-9])[A-Z]{3}[ABCFGHLJPTE][A-Z]\d{4}[A-Z](?![A-Za-z0-9])"),
     "gstin": re.compile(r"(?<![A-Za-z0-9])\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z](?![A-Za-z0-9])"),
     "epic": re.compile(r"(?<![A-Za-z0-9])[A-Z]{3}\d{7}(?![A-Za-z0-9])"),
     "passport": re.compile(r"(?<![A-Za-z0-9])[A-PR-WY][1-9]\d ?\d{4}[1-9](?![A-Za-z0-9])"),
     "dl": re.compile(r"(?<![A-Za-z0-9])([A-Z]{2})[ \-]?(\d{2})[ \-]?((?:19|20)\d{2})[ \-]?(\d{7})(?![A-Za-z0-9])"),
-    "abha_num": re.compile(r"(?<![\d\w])(\d{2}[ \-]\d{4}[ \-]\d{4}[ \-]\d{4}|\d{14})(?![\d\w])"),
+    "abha_num": re.compile(r"(?<![\d\w])(?<!\d\.)(\d{2}[ \-]\d{4}[ \-]\d{4}[ \-]\d{4}|\d{14})(?![\d\w])(?!\.\d)"),
     "abha_addr": re.compile(r"(?<![\w.])[A-Za-z0-9._]{3,32}@(?:abdm|sbx)(?![\w.])", F),
     "email": re.compile(r"(?<![\w.+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}(?![\w])"),
     "upi": re.compile(
@@ -233,13 +233,13 @@ RX = {
         r"idbi|ikwik|timecosmos|naviaxis|superyes)(?!\w|\.\w)", F),
     "ifsc": re.compile(r"(?<![A-Za-z0-9])[A-Z]{4}0[A-Z0-9]{6}(?![A-Za-z0-9])"),
     "mobile": re.compile(r"(?<![\d\w+/#])(\+?91[ \-]?|0)?([6-9]\d{4}[ \-]?\d{5})(?![\d\w/]|\.\d)"),
-    "card": re.compile(r"(?<![\d\w])([2-6]\d{3}(?:[ \-]?\d{4}){2}[ \-]?\d{4}(?:\d{3})?|3[47]\d{2}[ \-]?\d{6}[ \-]?\d{5})(?![\d\w])"),
-    "account_num": re.compile(r"(?<![\d\w])\d{9,18}(?![\d\w])"),
+    "card": re.compile(r"(?<![\d\w])(?<!\d\.)([2-6]\d{3}(?:[ \-]?\d{4}){2}[ \-]?\d{4}(?:\d{3})?|3[47]\d{2}[ \-]?\d{6}[ \-]?\d{5})(?![\d\w])(?!\.\d)"),
+    "account_num": re.compile(r"(?<![\d\w])(?<!\d\.)\d{9,18}(?![\d\w])(?!\.\d)"),
     "vehicle": re.compile(r"(?<![A-Za-z0-9])([A-Z]{2})[ \-]?(\d{1,2})[ \-]?([A-Z]{1,3})[ \-]?(\d{4})(?![A-Za-z0-9])"),
     "ipv4": re.compile(r"(?<![\d.\w])((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})(?![\d.]|\w)"),
     "ipv6": re.compile(r"(?<![\w:])(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}(?![\w:])|(?<![\w:])(?:[0-9a-fA-F]{1,4}:){1,6}:(?:[0-9a-fA-F]{1,4}:){0,5}[0-9a-fA-F]{1,4}(?![\w:])"),
     "mac": re.compile(r"(?<![\w:-])(?:[0-9A-Fa-f]{2}([:-]))(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}(?![\w:-])"),
-    "imei": re.compile(r"(?<![\d\w])\d{15}(?![\d\w])"),
+    "imei": re.compile(r"(?<![\d\w])(?<!\d\.)\d{15}(?![\d\w])(?!\.\d)"),
     "pin": re.compile(r"(?<![\d\w])[1-8]\d{2} ?\d{3}(?![\d\w])"),
 }
 
@@ -273,7 +273,7 @@ LABELLED = [
     ("UAN / PF", r"(?<![a-z])(?:uan|pf (?:no|number|a/c|account)|epf (?:no|number)|provident fund)",
      r"[A-Z0-9/]{6,26}", HIGH),
     ("ESIC", r"(?:esic?|ip number|insurance number)(?![a-z])", r"\d{10,17}", MEDIUM),
-    ("Ration card", r"(?:ration ?card|राशन ?कार्ड|nfsa)", r"[A-Z0-9/\-]{6,20}", HIGH),
+    ("Ration card", r"(?:ration ?card|राशन ?कार्ड|nfsa)", r"(?=[A-Z0-9/\-]*\d[A-Z0-9/\-]*\d)[A-Z0-9/\-]{6,20}", HIGH),
     ("Health ID", r"(?:uhid|nikshay(?: id)?|ni-?kshay|rch(?: id)?|mcts(?: id)?|patient (?:id|no)|mrd no|ipd no|opd no|beneficiary (?:id|no)|लाभार्थी (?:आईडी|क्रमांक))",
      r"[A-Z0-9][A-Z0-9/\-]{3,25}", HIGH),
     ("Passport", r"(?:passport)", r"[A-Z][0-9]{7}", HIGH),
@@ -708,12 +708,17 @@ HEADER_RULES = [
     ("Passport", r"passport"),
     ("Driving licence", r"driving|\bdl ?no"),
     ("Ration card", r"ration"),
-    ("Health ID", r"uhid|nikshay|\brch\b|mcts|patient ?(?:id|no)|beneficiary ?(?:id|no)"),
-    ("Health data", r"diagnos|disease|illness|condition|\bhiv\b|\btb\b|pregnan|disabilit|(?<![\u0900-\u097F])रोग(?![\u0900-\u097F])|(?<![\u0900-\u097F])बीमारी(?![\u0900-\u097F])|(?<![\u0900-\u097F])निदान(?![\u0900-\u097F])"),
+    ("Employee ID", r"(?:asha|ashwin|anm|aww|cho|worker|facilitator|volunteer|staff|emp(?:loyee)?) ?(?:id|code|no)\b"),
+    ("Health ID", r"uhid|nikshay|\brch\b|mcts|patient ?(?:id|no)|beneficiary ?(?:id|no)|mother ?id|\bpw ?id|mcp ?card|ecr ?(?:id|no)"),
+    ("Health data", r"diagnos|disease|illness|condition|\bhiv\b|\btb\b|pregnan|disabilit|\blmp\b|\bedd\b|"
+                    r"blood ?pressure|\bbp\b|\bhb\b|ha?emoglobin|\bhrp\b|high ?risk|\banc\b|\bpnc\b|delivery|"
+                    r"gestation|trimester|\btt ?\d?\b|\bifa\b|still ?birth|abortion|miscarriage|caesarean|"
+                    r"\bc-?section|birth ?weight|immuni[sz]|vaccin|syphilis|hbsag|\bvdrl\b|"
+                    r"(?<![\u0900-\u097F])प्रसव|(?<![\u0900-\u097F])गर्भ|(?<![\u0900-\u097F])रोग(?![\u0900-\u097F])|(?<![\u0900-\u097F])बीमारी(?![\u0900-\u097F])|(?<![\u0900-\u097F])निदान(?![\u0900-\u097F])"),
     ("Mobile", r"mobile|\bmob\b|phone|contact ?(?:no|number)|whatsapp|(?<![\u0900-\u097F])मोबाइल(?![\u0900-\u097F])|(?<![\u0900-\u097F])फोन(?![\u0900-\u097F])|(?<![\u0900-\u097F])संपर्क(?![\u0900-\u097F])"),
     ("Email", r"e-?mail|(?<![\u0900-\u097F])ईमेल(?![\u0900-\u097F])"),
     ("Date of birth", r"\bdob\b|d\.o\.b|birth|जन्म"),
-    ("Address", r"address|\baddr\b|(?<![\u0900-\u097F])पता(?![\u0900-\u097F])|(?<![\u0900-\u097F])निवास(?![\u0900-\u097F])"),
+    ("Address", r"address|\baddr\b|village|\bgram\b|\btola\b|mohall?a|\bward\b|(?<![\u0900-\u097F])गांव|(?<![\u0900-\u097F])गाँव|(?<![\u0900-\u097F])ग्राम(?![\u0900-\u097F])|(?<![\u0900-\u097F])पता(?![\u0900-\u097F])|(?<![\u0900-\u097F])निवास(?![\u0900-\u097F])"),
     ("PIN code", r"pin ?code|\bpin\b|postal|(?<![\u0900-\u097F])पिन(?![\u0900-\u097F])"),
     ("Bank account", r"account ?(?:no|number)|\ba/?c\b|acct|bank ?account|(?<![\u0900-\u097F])खाता(?![\u0900-\u097F])"),
     ("IFSC", r"ifsc"),
@@ -747,22 +752,37 @@ HEADER_NOT_NAME = re.compile(
 PERSON_NAME_HEADER = re.compile(
     r"^\s*(?:(?:full|first|last|middle|given|family|sur)[ _-]?name|surname|name|naam|"
     r"(?:candidate|patient|beneficiary|applicant|employee|emp|staff|student|member|customer|client|"
-    r"father|mother|husband|wife|spouse|guardian|parent|child|nominee|person|contact ?person|participant|"
+    r"pw|pregnant ?wom[ae]n|lady|ladies|mother|father|husband|wife|spouse|guardian|parent|child|nominee|person|contact ?person|participant|"
     r"respondent|owner|head of (?:the )?household|hof|asha|anm|aww|worker|volunteer|fellow|trainee|"
     r"teacher|doctor|nurse|farmer|woman|women|girl|boy|baby|infant|mother's|father's|husband's|"
     r"recipient|borrower|donor|user's|sender|receiver|caller|visitor|resident|tenant|guest|"
     r"interviewee|enumerator|surveyor|signatory|authorised person|authorized person)'?s?[ _-]?(?:full ?)?name|"
-    r"name of (?:the )?(?:applicant|beneficiary|patient|employee|father|mother|husband|wife|guardian|"
+    r"name of (?:the )?(?:pregnant ?wom[ae]n|pw|lady|ladies|wom[ae]n|girl|boy|cho|aww|facilitator|mentor|"
+    r"supervisor|block coordinator|husband's|father's|applicant|beneficiary|patient|employee|father|mother|husband|wife|guardian|"
     r"student|candidate|person|member|head|child|nominee|respondent|owner|asha|anm|worker)\w*)"
     r"\s*(?:\(.*\))?[:.]?\s*$", F)
 PERSON_NAME_HEADER_HI = re.compile(r"(?<![\u0900-\u097F])नाम(?![\u0900-\u097F])")
 HEADER_NOT_NAME_HI = re.compile(r"जिला|जिले|ब्लॉक|गांव|गाँव|ग्राम|विद्यालय|स्कूल|संस्था|योजना|केंद्र|कंपनी|फ़ाइल|फाइल|अस्पताल|कार्यालय|विभाग|पंचायत|तहसील|शहर|राज्य|उत्पाद|परियोजना|संगठन|बैंक|शाखा|सड़क|मार्ग|पद|बीमारी|रोग|दवा")
 
 
+def norm_header(header) -> str:
+    """Excel headers often hold line breaks, underscores or dots: 'Name of\nPregnant_Women'."""
+    return re.sub(r"\s+", " ", re.sub(r"[_.]+", " ", str(header or ""))).strip()
+
+
+def weak_name_header(header: str) -> bool:
+    """'X Name' / 'Name of X' with an unknown qualifier: a person only if the values are names."""
+    h = norm_header(header)
+    return bool((re.match(r"^name of\b", h, F) or re.search(r"\bname$", h, F)) and len(h.split()) <= 6
+                and not HEADER_NOT_NAME.search(h))
+
+
 def classify_header(header: str) -> str | None:
-    h = (header or "").strip()
+    h = norm_header(header)
     if not h or len(h) > 60:
         return None
+    if PERSON_NAME_HEADER.match(h):
+        return "Name"  # before other rules: "Name of Pregnant women" is a name, not health data
     for ptype, rx in HEADER_RULES_RX:
         if rx.search(h):
             if ptype == "Name":
@@ -797,6 +817,7 @@ def value_fits(ptype: str, value: str) -> bool:
     if not v or v.lower() in ("na", "n/a", "nil", "none", "null", "-", "--", "0", "nan", "not available"):
         return False
     if ptype == "Name":
+        v = re.sub(r"\s*[(\[]?\s*[A-Za-z]{0,6}[\s:#-]*\d[\d\s/-]*[)\]]?\s*$", "", v)  # "Sunita Devi (12345)"
         words = v.replace(",", " ").split()
         return 1 <= len(words) <= 5 and all(_NAME_WORD.match(w) for w in words) and len(v) <= 60
     if ptype == "Age":
@@ -807,9 +828,11 @@ def value_fits(ptype: str, value: str) -> bool:
     if ptype == "Gender":
         return v.lower() in ("m", "f", "male", "female", "other", "transgender", "t", "o",
                              "पुरुष", "महिला", "स्त्री", "ट्रांसजेंडर", "boy", "girl", "man", "woman")
-    if ptype in ("Address",):
-        return len(v) >= 8 and bool(re.search(r"[A-Za-z\u0900-\u097F]", v))
-    if ptype in ("Religion", "Caste", "Marital status", "Health data"):
+    if ptype in ("Address",):  # full address or village/ward linked to a person
+        return len(v) >= 3 and bool(re.search(r"[A-Za-z\u0900-\u097F]{3}", v))
+    if ptype == "Health data":
+        return len(v) <= 80  # clinical values may be numbers (Hb 10.5), dates (LMP) or BP 110/70
+    if ptype in ("Religion", "Caste", "Marital status"):
         return 2 <= len(v) <= 60 and not v.replace(".", "").isdigit()
     if ptype == "Email":
         return "@" in v

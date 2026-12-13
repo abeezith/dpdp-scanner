@@ -38,3 +38,25 @@ def test_account_column_wins_over_aadhaar_checksum(tmp_path):
     p.write_text(f"Employee Name,Account No,IFSC\nAnil Sharma,{acct},SBIN0001234\n", encoding="utf-8")
     r = scan_file(str(p), ScanConfig(roots=[]))
     assert r.counts.get("Bank account") == 1 and "Aadhaar" not in r.counts
+
+
+def test_decimals_are_not_ids():
+    for t in ["Coverage 0.416736123456789 of target", "Value 4167.3612345678901234", "Ratio 12.234567890124"]:
+        assert not [m for m in detect(t) if m.pii_type in ("Aadhaar", "Card number", "Bank account", "IMEI")], t
+
+
+def test_ration_card_needs_digits():
+    assert not [m for m in detect("Ration card Achieved") if m.pii_type == "Ration card"]
+    assert [m for m in detect("Ration card: BR12345678") if m.pii_type == "Ration card"]
+
+
+def test_aggregate_sheet_has_no_personal_columns(tmp_path):
+    p = tmp_path / "hmis.csv"
+    p.write_text("Block,PW with age 15-19 years,PW with Hb<7,Village\nSiwan,12,4,Rampur\n", encoding="utf-8")
+    assert not scan_file(str(p), ScanConfig(roots=[])).counts
+
+
+def test_name_with_id_in_cell(tmp_path):
+    p = tmp_path / "a.csv"
+    p.write_text("ASHA Name (ID),Block\nSunita Devi (123456),Siwan\nKamla Bai (234567),Siwan\n", encoding="utf-8")
+    assert scan_file(str(p), ScanConfig(roots=[])).counts.get("Name") == 2

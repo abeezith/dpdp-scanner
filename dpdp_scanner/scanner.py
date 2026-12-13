@@ -251,11 +251,14 @@ def analyse_segments(res: FileResult, items) -> None:
                 res.findings.append(fr)
     # Columns whose header names PII but values weren't detected by rules
     for ch in col_hits:
-        if (ch.pii_type, ch.group) in grouped:
-            grouped[(ch.pii_type, ch.group)].confidence = HIGH  # header agrees with values
+        fr = grouped.get((ch.pii_type, ch.group))
+        if fr is not None:
+            fr.confidence = HIGH  # header agrees with values
+            if ch.count > fr.count:  # the column holds more such values than the text rules saw
+                res.counts[ch.pii_type] += ch.count - fr.count
+                fr.count = ch.count
+                fr.location = f"{ch.location} ({ch.count} cells)"
             continue
-        if ch.pii_type == "Health data" and res.counts.get("Health data"):
-            continue  # already counted via health-term linkage on the same rows
         res.counts[ch.pii_type] = res.counts.get(ch.pii_type, 0) + ch.count
         res.findings.append(FindingRow(ch.pii_type, CATEGORIES.get(ch.pii_type, "Other"), MEDIUM,
                                        f"{ch.location} ({ch.count} cells)",

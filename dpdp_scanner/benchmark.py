@@ -175,7 +175,7 @@ def t_register(f: Fake, d, i):
         rows.append([f.name(), f.mobile(), f.aadhaar(), age, f.r.choice(VILLAGES)])
     p = os.path.join(d, f"beneficiary_register_{i}.xlsx")
     _xlsx(p, "Register", rows)
-    return p, {"Name": n, "Mobile": n, "Aadhaar": n, "Age": n, "Child (under 18)": minors}
+    return p, {"Name": n, "Mobile": n, "Aadhaar": n, "Age": n, "Child (under 18)": minors, "Address": n}
 
 
 def t_staff(f: Fake, d, i):
@@ -241,6 +241,49 @@ def t_child(f: Fake, d, i):
     return p, {"Name": 1, "Date of birth": 1, "Child (under 18)": 1}
 
 
+def t_pw_tracker(f: Fake, d, i):
+    n = f.r.randint(6, 14)
+    rows = [["S.No", "Name of\nPregnant women", "Husband_Name", "Mobile No.", "Village", "Age",
+             "RCH ID", "ABHA No", "LMP Date", "EDD", "Hb", "BP", "HRP Type", "Name of ASHA"]]
+    minors = hrp_n = 0
+    for k in range(n):
+        age = f.r.randint(16, 17) if k == 0 else f.r.randint(19, 38)
+        hrp = f.r.choice(["Severe anaemia", "None", "PIH", "Previous C-section"])
+        hrp_n += hrp != "None"  # "None" = no high-risk condition; not counted
+        minors += age < 18
+        lmp = date.today() - timedelta(days=f.r.randint(30, 250))
+        rows.append([k + 1, f.name(), f.name(), int(f.mobile()), f.r.choice(VILLAGES), age,
+                     int(f.digits(12)), int("91" + f.digits(12)), lmp, lmp + timedelta(days=280),
+                     round(f.r.uniform(7, 13), 1), f"{f.r.randint(100, 140)}/{f.r.randint(60, 90)}",
+                     hrp, f.name()])
+    p = os.path.join(d, f"PW_tracker_{i}.xlsx")
+    _xlsx(p, "PW Tracker", rows)
+    return p, {"Name": 3 * n, "Mobile": n, "Address": n, "Age": n, "Child (under 18)": minors,
+               "Health ID": n, "ABHA number": n, "Health data": 4 * n + hrp_n}
+
+
+def t_masha(f: Fake, d, i):
+    n = f.r.randint(5, 12)
+    rows = [["Block", "ASHA Name (ID)", "ASHA ID", "Facilitator Name", "Facilitator ID", "Visits"]]
+    for _ in range(n):
+        aid = f.digits(6)
+        rows.append([f.r.choice(DISTRICTS), f"{f.name()} ({aid})", int(aid), f.name(), int(f.digits(5)),
+                     f.r.randint(1, 30)])
+    p = os.path.join(d, f"m_ASHA_{i}.xlsx")
+    _xlsx(p, "m-ASHA", rows)
+    return p, {"Name": 2 * n, "Employee ID": 2 * n}
+
+
+def t_hmis(f: Fake, d, i):
+    rows = [["Indicator", "PW with age 15-19 years", "PW with Hb<7", "% ANC coverage", "Status"]]
+    for _ in range(f.r.randint(5, 10)):
+        rows.append([f.r.choice(["Siwan", "Maharajganj", "Goriakothi"]), f.r.randint(1, 90), f.r.randint(1, 40),
+                     f.r.random() * 100, f.r.choice(["Achieved", "Not achieved"])])
+    p = os.path.join(d, f"HMIS_summary_{i}.xlsx")
+    _xlsx(p, "Summary", rows)
+    return p, {}
+
+
 def t_dashboard(f: Fake, d, i):
     rows = [["Dashboard Name", "Indicator Name", "District Name", "Value"]]
     for _ in range(f.r.randint(5, 12)):
@@ -280,7 +323,7 @@ def t_refnos(f: Fake, d, i):
 
 
 TEMPLATES = [t_register, t_staff, t_casenote, t_letter, t_hindi, t_deck, t_ids, t_child,
-             t_dashboard, t_techlog, t_places, t_refnos]
+             t_pw_tracker, t_masha, t_dashboard, t_techlog, t_places, t_refnos, t_hmis]
 
 
 def generate(folder: str, files: int = 300, seed: int = 2026) -> dict:

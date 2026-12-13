@@ -82,7 +82,11 @@ def test_headers():
     assert classify_header("Mobile No.") == "Mobile"
     assert classify_header("आधार संख्या") == "Aadhaar"
     assert classify_header("Company") is None
-    assert classify_header("Village") is None
+    assert classify_header("Village") == "Address"  # location linked to a person
+    assert classify_header("Name of\nPregnant_Women") == "Name"
+    assert classify_header("LMP Date") == "Health data"
+    assert classify_header("ABHA_ID") == "ABHA number"
+    assert classify_header("ASHA ID") == "Employee ID"
     assert classify_header("Age") == "Age"
 
 
