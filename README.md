@@ -9,7 +9,10 @@ Find personal data (as defined under India's **Digital Personal Data Protection 
 - **Output:** `report.html`, `findings.csv`, `summary.csv`, `databases.csv`, `report.json`. Values are masked.
 - **Light:** rules and checksums only, no AI model. Lite build ≈ 30 MB; full build with OCR is larger because it ships Tesseract.
 
-See [docs/SPEC.md](docs/SPEC.md) for the spec and [docs/USER-GUIDE.md](docs/USER-GUIDE.md) for how to run it.
+See [docs/SPEC.md](docs/SPEC.md) for the spec, [docs/USER-GUIDE.md](docs/USER-GUIDE.md) for how to run it and [docs/PILOT.md](docs/PILOT.md) for the pilot kit.
+
+## Accuracy and speed check
+`dpdp-scan benchmark` creates a golden test set of 300 synthetic PF-style files (registers, staff bank lists, case notes, letters, Hindi registers, slides, ID sheets, school forms, plus decoys such as dashboards, logs and reference-number lists) with an answer key, scans them and writes `benchmark.html` with recall and precision per PII type and files per minute. No real personal data is used. Every report now also has a **Scan speed** section (CPU, RAM, files per minute by file type, slowest files).
 
 ## Download
 GitHub Actions builds two zips on every push (Actions → *Build Windows app* → artifacts) and attaches them to releases for `v*` tags:
@@ -31,9 +34,10 @@ python -m dpdp_scanner scan PATH  # CLI
 | `dpdp_scanner/extractors.py` | File readers that report location inside the file |
 | `dpdp_scanner/databases.py` | Database discovery and scanning |
 | `dpdp_scanner/scanner.py` | Folder walk, aggregation, masking |
-| `dpdp_scanner/report.py` | CSV/JSON/HTML report |
+| `dpdp_scanner/report.py` | CSV/JSON/HTML report, scan speed |
+| `dpdp_scanner/benchmark.py` | Golden test set generator and scorer |
 | `dpdp_scanner/gui.py`, `cli.py` | Tkinter UI and command line |
 | `server/receiver.py` | Reference central receiver for "Send report" |
 
-## Limits (v0.2)
+## Limits (v0.5)
 Names are found with a label ("Name:", "नाम:"), an honorific (Mr, Smt, श्री, श्रीमती), or, without either, when a known Indian first name is followed by a known surname (lists in `dpdp_scanner/names.py`, English and Hindi; add local names there). Rare names in free text are still missed; there is no AI name model yet. Hindi PDFs made with legacy fonts (Kruti Dev etc.) extract as garbled text and are missed unless OCR'd. Server databases are flagged, not scanned.

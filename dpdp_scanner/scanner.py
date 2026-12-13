@@ -176,6 +176,11 @@ def walk(roots, include_appdata=False, stop: threading.Event | None = None):
 # Per-file scan
 # --------------------------------------------------------------------------
 
+ID_TYPES = {"Aadhaar", "Aadhaar VID", "PAN", "Voter ID", "Passport", "Driving licence", "Ration card",
+            "ABHA number", "Health ID", "Mobile", "Bank account", "Card number", "UAN / PF", "ESIC",
+            "Employee ID", "IMEI", "Device ID", "User ID"}
+
+
 def analyse_segments(res: FileResult, items) -> None:
     """Run detectors over extractor output and fill *res*."""
     grouped: dict = {}     # (type, group) -> FindingRow
@@ -222,6 +227,28 @@ def analyse_segments(res: FileResult, items) -> None:
             elif n == MAX_DETAIL_PER_TYPE:
                 res.notes.append(f"more than {MAX_DETAIL_PER_TYPE} {m.pii_type} findings; "
                                  "only the first are listed (counts are complete)")
+    # A column labelled as one ID type wins over value guesses of another ID type
+    # (e.g. a 12-digit account number that happens to pass the Aadhaar checksum).
+    for ch in col_hits:
+        if ch.pii_type not in ID_TYPES:
+            continue
+        for (t, g), fr in list(grouped.items()):
+            if g != ch.group or t == ch.pii_type or t not in ID_TYPES:
+                continue
+            res.counts[t] -= fr.count
+            if not res.counts[t]:
+                del res.counts[t]
+            res.findings.remove(fr)
+            del grouped[(t, g)]
+            res.counts[ch.pii_type] = res.counts.get(ch.pii_type, 0) + fr.count
+            tgt = grouped.get((ch.pii_type, g))
+            if tgt is not None:
+                tgt.count += fr.count
+            else:
+                fr.pii_type, fr.category = ch.pii_type, CATEGORIES.get(ch.pii_type, "Other")
+                fr.masked = f"column '{ch.header}'"
+                grouped[(ch.pii_type, g)] = fr
+                res.findings.append(fr)
     # Columns whose header names PII but values weren't detected by rules
     for ch in col_hits:
         if (ch.pii_type, ch.group) in grouped:
@@ -328,6 +355,9 @@ class ScanState:
     dbs: list = field(default_factory=list)
     stopped: bool = False
     elapsed: float = 0.0
+    list_seconds: float = 0.0
+    slowest: list = field(default_factory=list)   # [(seconds, path, file type)], top 10
+    time_by_type: dict = field(default_factory=dict)  # file type -> [files, seconds]
 
 
 class Scanner:
@@ -358,6 +388,7 @@ class Scanner:
         t0 = time.time()
         self.state.started = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         files = self.discover()
+        self.state.list_seconds = time.time() - t0
         self.state.files_total = len(files)
         self.on_progress(self.state)
         for p in files:
@@ -365,7 +396,9 @@ class Scanner:
                 self.state.stopped = True
                 break
             self.state.current = p
+            t1 = time.perf_counter()
             r = scan_file(p, self.cfg)
+            self._timed(p, r, time.perf_counter() - t1)
             self.state.files_scanned += 1
             if r is not None and (r.counts or r.status != "scanned" or self.cfg.report_empty):
                 self.state.results.append(r)
@@ -373,6 +406,17 @@ class Scanner:
         self.state.elapsed = time.time() - t0
         self.state.finished = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         return self.state
+
+    def _timed(self, path: str, r, secs: float) -> None:
+        ft = r.ftype if r is not None else "other"
+        tb = self.state.time_by_type.setdefault(ft, [0, 0.0])
+        tb[0] += 1
+        tb[1] += secs
+        sl = self.state.slowest
+        if len(sl) < 10 or secs > sl[-1][0]:
+            sl.append((secs, path, ft))
+            sl.sort(reverse=True)
+            del sl[10:]
 
     def scan_selected_dbs(self) -> ScanState:
         for db in self.state.dbs:

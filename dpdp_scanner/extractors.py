@@ -86,6 +86,16 @@ def _cell_str(v) -> str:
     return str(v).strip()
 
 
+def _plain_header(cells: list) -> bool:
+    """First multi-cell row made only of short labels, none of which names PII."""
+    vals = [v.strip() for v in cells if v and v.strip()]
+    if len(vals) < 2 or any(classify_header(v) for v in vals):
+        return False
+    if any(re.search(r"\d", v) or len(v) > 40 for v in vals):
+        return False
+    return not any(known_name_token(v) for v in vals)
+
+
 def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], str],
                    group_of: Callable[[int], str], max_rows: int,
                    col_label: Callable[[int, int, int], str] | None = None,
@@ -107,6 +117,9 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
         cells = [_cell_str(v) for v in row]
         if not any(cells):
             continue
+        if header is None and first_row is None and not force_header and _plain_header(cells):
+            header = cells  # a header with no personal-data columns (e.g. "Dashboard Name");
+            # still scanned as text below, in case it is really a data row
         if header is None and ((force_header and r == 0) or (r < 10 and looks_like_header_row(cells))):
             header = cells
             for c, h in enumerate(cells):

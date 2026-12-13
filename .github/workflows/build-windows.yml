@@ -40,6 +40,8 @@ jobs:
           Copy-Item dist/DPDP-Scanner.exe, dist/dpdp-scan.exe staging/lite/
           Copy-Item config.example.json staging/lite/config.example.json
           Copy-Item docs/USER-GUIDE.md staging/lite/USER-GUIDE.md
+          Copy-Item docs/PILOT.md staging/lite/PILOT.md
+          Copy-Item docs/pilot-feedback.csv staging/lite/pilot-feedback.csv
           Compress-Archive -Path staging/lite/* -DestinationPath DPDP-Scanner-lite-win64.zip -Force
 
       - name: Install Tesseract OCR (for the full package)
@@ -80,6 +82,9 @@ jobs:
           Get-Content $csv.FullName
           $text = Get-Content -Raw $csv.FullName
           foreach ($t in @("Name", "Aadhaar", "Mobile")) { if ($text -notmatch ",$t,") { Write-Error "missing $t"; exit 1 } }
+          $bm = ./dist/dpdp-scan.exe benchmark --out bench-out | Out-String
+          Write-Output $bm
+          if ($bm -notmatch "recall: 100.0%  precision: 100.0%") { Write-Error "golden set accuracy dropped"; exit 1 }
 
       - uses: actions/upload-artifact@v7
         with:

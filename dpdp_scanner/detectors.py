@@ -162,8 +162,17 @@ def _ctx(text: str, start: int, end: int, before: int = 40, after: int = 15) -> 
     return text[max(0, start - before):start].lower() + " " + text[end:end + after].lower()
 
 
+_HAS_RX: dict = {}
+
+
 def _has(words, ctx: str) -> bool:
-    return any(w in ctx for w in words)
+    """True if any context word starts a word in *ctx* ("sku" must not match "Kisku")."""
+    rx = _HAS_RX.get(id(words))
+    if rx is None or rx[0] is not words:
+        pat = "|".join(re.escape(w) if not w[:1].isalnum() else rf"(?<![a-z0-9{DEV}]){re.escape(w)}"
+                       for w in words)
+        rx = _HAS_RX[id(words)] = (words, re.compile(pat))
+    return bool(rx[1].search(ctx))
 
 
 NEG_CONTEXT = (
@@ -192,7 +201,8 @@ STATE_CODES = set(
 HEALTH_TERMS = (
     "tb", "tuberculosis", "hiv", "aids", "art centre", "diagnos", "pregnan",
     "anc", "pnc", "diabet", "hypertension", "cancer", "disabilit", "leprosy",
-    "malaria", "dengue", "covid", "patient", "disease", "treatment", "mental health",
+    "malaria", "dengue", "covid", "anaemia", "anemia", "sickle cell", "thalassemia",
+    "epilepsy", "stroke", "hepatitis", "kidney disease", "heart disease", "asthma", "patient", "disease", "treatment", "mental health",
     "टीबी", "क्षय", "रोग", "बीमारी", "मरीज", "रोगी", "गर्भवती", "प्रसव", "विकलांग",
     "दिव्यांग", "उपचार", "निदान",
 )
@@ -220,7 +230,7 @@ RX = {
         r"axl|sbi|icici|hdfcbank|axisbank|kotak|barodampay|aubank|freecharge|jupiteraxis|fbl|yapl|"
         r"rapl|pthdfc|ptyes|ptaxis|ptsbi|waicici|wahdfcbank|wasbi|waaxis|indus|idfcbank|pnb|cnrb|"
         r"boi|unionbank|kbl|federal|rbl|yesbank|airtel|jio|postbank|axisb|dbs|hsbc|citi|scb|"
-        r"idbi|ikwik|timecosmos|naviaxis|superyes)(?![\w.])", F),
+        r"idbi|ikwik|timecosmos|naviaxis|superyes)(?!\w|\.\w)", F),
     "ifsc": re.compile(r"(?<![A-Za-z0-9])[A-Z]{4}0[A-Z0-9]{6}(?![A-Za-z0-9])"),
     "mobile": re.compile(r"(?<![\d\w+/#])(\+?91[ \-]?|0)?([6-9]\d{4}[ \-]?\d{5})(?![\d\w/]|\.\d)"),
     "card": re.compile(r"(?<![\d\w])([2-6]\d{3}(?:[ \-]?\d{4}){2}[ \-]?\d{4}(?:\d{3})?|3[47]\d{2}[ \-]?\d{6}[ \-]?\d{5})(?![\d\w])"),
@@ -545,7 +555,10 @@ def detect(text: str) -> list[Match]:
             continue
         if _has(ACCOUNT_CTX, ctx) and not has_ctx:
             continue
-        conf = HIGH if (m.group(1) or has_ctx) else MEDIUM
+        pre = m.group(1) or ""
+        if pre.strip() in ("91", "0") and pre == pre.strip() and not has_ctx:
+            continue  # bare 91/0 glued to 10 digits: likely a reference number
+        conf = HIGH if (pre or has_ctx) else MEDIUM
         _add(out, "Mobile", conf, m.start(), m.end(), m.group(0))
 
     # --- Bank account (needs label or IFSC in the same text) ---
@@ -607,6 +620,12 @@ def detect(text: str) -> list[Match]:
                 if re.search(r"(e-?mail|ip|mac|web|url|server|memory|base|return|bit|host|wallet)[ _\-]*$", prev):
                     continue
                 if not re.search(rf"[\d,{DEV}]", val):
+                    continue
+                if re.match(r"[\w(.\[]", t[m.end("label"):m.end("label") + 1] or " "):
+                    continue  # "Address4", "address(" , "address.x": code, not a postal address
+                if re.search(r"[(){}\[\]=;<>`'\"\\]|//|::|->", val):
+                    continue
+                if len(re.findall(rf"[A-Za-z{DEV}]{{2,}}", val)) < 2:
                     continue
             _add(out, ptype, conf, m.start("val"), m.start("val") + len(val), val)
 

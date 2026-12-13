@@ -22,8 +22,58 @@ def _machine() -> dict:
         user = getpass.getuser()
     except Exception:
         user = ""
+    ram_gb = None
+    try:
+        if platform.system() == "Windows":
+            import ctypes
+
+            class _MS(ctypes.Structure):
+                _fields_ = [("l", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
+                            ("avail", ctypes.c_ulonglong), ("a", ctypes.c_ulonglong), ("b", ctypes.c_ulonglong),
+                            ("c", ctypes.c_ulonglong), ("d", ctypes.c_ulonglong), ("e", ctypes.c_ulonglong)]
+            ms = _MS()
+            ms.l = ctypes.sizeof(_MS)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms))
+            ram_gb = round(ms.total / 2 ** 30, 1)
+        else:
+            ram_gb = round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2 ** 30, 1)
+    except Exception:
+        pass
     return {"hostname": socket.gethostname(), "user": user,
-            "os": f"{platform.system()} {platform.release()}", "tool_version": __version__}
+            "os": f"{platform.system()} {platform.release()}", "tool_version": __version__,
+            "cpu": _cpu_name(), "cores": os.cpu_count(), "ram_gb": ram_gb}
+
+
+def _cpu_name() -> str:
+    if platform.system() == "Windows":
+        try:
+            import winreg
+            k = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0")
+            return str(winreg.QueryValueEx(k, "ProcessorNameString")[0]).strip()
+        except Exception:
+            pass
+    try:
+        for line in open("/proc/cpuinfo", encoding="utf-8"):
+            if line.startswith("model name"):
+                return line.split(":", 1)[1].strip()
+    except Exception:
+        pass
+    return platform.processor() or platform.machine()
+
+
+def performance(state) -> dict:
+    scan_s = max(state.elapsed - state.list_seconds, 0.0)
+    return {
+        "listing_seconds": round(state.list_seconds, 1),
+        "scanning_seconds": round(scan_s, 1),
+        "files_per_minute": round(state.files_scanned / scan_s * 60, 1) if scan_s > 0 else None,
+        "by_file_type": {t: {"files": n, "seconds": round(sec, 1),
+                             "avg_seconds": round(sec / n, 3) if n else None}
+                         for t, (n, sec) in sorted(getattr(state, "time_by_type", {}).items(),
+                                                   key=lambda kv: -kv[1][1])},
+        "slowest_files": [{"path": p, "file_type": ft, "seconds": round(sec, 2)}
+                          for sec, p, ft in getattr(state, "slowest", [])],
+    }
 
 
 def build(state, cfg) -> dict:
@@ -36,6 +86,7 @@ def build(state, cfg) -> dict:
                  "roots": cfg.roots, "ocr": cfg.ocr, "stopped_early": state.stopped,
                  "files_found": state.files_total, "files_scanned": state.files_scanned,
                  "elapsed_seconds": round(state.elapsed, 1)},
+        "performance": performance(state),
         "summary": {
             "files_with_pii": len(files_with_pii),
             "high_risk_files": sum(1 for r in files_with_pii if r.risk == "high"),
@@ -104,6 +155,22 @@ def write(state, cfg, out_dir: str, folder: str | None = None) -> dict:
     return data
 
 
+def _perf_html(d: dict) -> str:
+    e = html.escape
+    p, m = d.get("performance") or {}, d["meta"]
+    if not p:
+        return ""
+    types = "".join(f"<tr><td>{e(t)}</td><td class=n>{v['files']}</td><td class=n>{v['seconds']}</td>"
+                    f"<td class=n>{v['avg_seconds']}</td></tr>" for t, v in p["by_file_type"].items())
+    slow = "".join(f"<tr><td>{e(x['path'])}</td><td>{e(x['file_type'])}</td><td class=n>{x['seconds']}</td></tr>"
+                   for x in p["slowest_files"])
+    return (f"<h2>Scan speed</h2><p>{e(str(m.get('cpu', '')))} · {m.get('cores')} cores · "
+            f"{m.get('ram_gb')} GB RAM · listing {p['listing_seconds']} s · scanning {p['scanning_seconds']} s · "
+            f"<b>{p['files_per_minute']} files per minute</b></p>"
+            f"<table><tr><th>File type</th><th class=n>Files</th><th class=n>Seconds</th><th class=n>Average</th></tr>{types}</table>"
+            f"<table><tr><th>Slowest files</th><th>Type</th><th class=n>Seconds</th></tr>{slow}</table>")
+
+
 def render_html(d: dict) -> str:
     e = html.escape
     m, s = d["meta"], d["summary"]
@@ -155,4 +222,5 @@ folders: {e(', '.join(m['roots']))} · OCR {'on' if m['ocr'] else 'off'} · v{e(
 <h2>PII by type</h2><table><tr><th>Type</th><th>Category</th><th class=n>Count</th></tr>{type_rows}</table>
 <h2>Files</h2>{''.join(file_rows) or '<p>No personal data found.</p>'}
 <h2>Databases</h2><table><tr><th>Path</th><th>Kind</th><th>Scanned</th><th>Note</th></tr>{dbs}</table>
+{_perf_html(d)}
 </main></body></html>"""

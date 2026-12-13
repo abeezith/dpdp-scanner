@@ -1,0 +1,3 @@
+Row type,Laptop (no names),CPU,RAM GB,Start time,End time,Files scanned,Files per minute,Benchmark recall,Benchmark precision,File name,PII type,Location in file,Correct? (Y/N),Missed PII? (describe),Comment
+summary,Laptop 1,,,,,,,,,,,,,,
+finding,Laptop 1,,,,,,,,,,,,,,

@@ -26,7 +26,25 @@ def main(argv=None) -> int:
     s.add_argument("--max-file-mb", type=int, default=cfg0["max_file_mb"])
     s.add_argument("--send", action="store_true", help="send report.json to server_url in config.json")
     sub.add_parser("selftest", help="show which engines are available")
+    b = sub.add_parser("benchmark", help="accuracy and speed on a synthetic golden test set")
+    b.add_argument("--files", type=int, default=300)
+    b.add_argument("--seed", type=int, default=2026)
+    b.add_argument("--out", default=cfg0["output_dir"], help="where to write the golden set and results")
     a = ap.parse_args(argv)
+    if a.cmd == "benchmark":
+        import os
+        from datetime import datetime
+        from . import benchmark
+        out = os.path.join(a.out, "DPDP_Benchmark_" + datetime.now().strftime("%Y%m%d_%H%M%S"))
+        res, html_path = benchmark.run(out, a.files, a.seed)
+        pct = lambda x: "-" if x is None else f"{x * 100:.1f}%"
+        print(f"files: {res['files']}  time: {res['seconds']} s  files/min: {res['files_per_minute']}")
+        print(f"recall: {pct(res['recall'])}  precision: {pct(res['precision'])}")
+        for t, v in res["per_type"].items():
+            if v["fp"] or v["fn"]:
+                print(f"  {t}: missed {v['fn']}, false alarms {v['fp']}")
+        print(f"Report: {html_path}")
+        return 0
     if a.cmd == "selftest":
         from . import media, ocr
         print(f"version: {__version__}")
