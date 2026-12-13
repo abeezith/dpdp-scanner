@@ -66,9 +66,13 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force smoke | Out-Null
-          "Name: Ramesh Kumar`nAadhaar: 2345 6789 0124" | Out-File -Encoding utf8 smoke/a.txt
+          Set-Content -Encoding utf8 smoke/a.txt -Value @("Name: Ramesh Kumar", "Aadhaar: 2345 6789 0124", "मोबाइल: ९८७६५४३२१०")
+          Get-Content smoke/a.txt
           ./dist/dpdp-scan.exe scan smoke --out smoke-out
-          if (-not (Get-ChildItem -Recurse smoke-out -Filter findings.csv)) { exit 1 }
+          $csv = Get-ChildItem -Recurse smoke-out -Filter findings.csv | Select-Object -First 1
+          Get-Content $csv.FullName
+          $text = Get-Content -Raw $csv.FullName
+          foreach ($t in @("Name", "Aadhaar", "Mobile")) { if ($text -notmatch ",$t,") { Write-Error "missing $t"; exit 1 } }
 
       - uses: actions/upload-artifact@v4
         with:
