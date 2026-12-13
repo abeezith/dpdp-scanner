@@ -68,7 +68,29 @@ def faces_available() -> bool:
 
 
 def count_faces(img) -> int:
-    """*img* is a PIL image. Returns the number of faces found."""
+    """*img* is a PIL image. Returns the number of real (photographed) faces found."""
+    w, h = img.size
+    n = _count_faces_once(img)
+    if n == 0 and max(w, h) > 1400 and min(w, h) >= 2 * MIN_SIDE:
+        # a photo collage: faces get too small after downscaling, so look at the four quarters too
+        for box in ((0, 0, w // 2, h // 2), (w // 2, 0, w, h // 2), (0, h // 2, w // 2, h), (w // 2, h // 2, w, h)):
+            n += _count_faces_once(img.crop(box))
+    return n
+
+
+def _photo_like(arr, f) -> bool:
+    """Drawn faces (posters, icons) have flat colours; photographed skin has many shades."""
+    import numpy as np
+    x, y, fw, fh = (int(max(0, v)) for v in f[:4])
+    crop = arr[y:y + fh, x:x + fw]
+    if crop.size == 0:
+        return False
+    q = (crop[:: max(1, fh // 48), :: max(1, fw // 48)] // 16).reshape(-1, 3)
+    colours = len(np.unique(q, axis=0))
+    return colours >= 45
+
+
+def _count_faces_once(img) -> int:
     det = _face_detector()
     if det is None:
         return 0
@@ -89,7 +111,7 @@ def count_faces(img) -> int:
         return 0
     side = min(arr.shape[0], arr.shape[1])
     # ignore specks: a face must be at least 4% of the shorter side
-    return int(sum(1 for f in faces if min(f[2], f[3]) >= 0.04 * side))
+    return int(sum(1 for f in faces if min(f[2], f[3]) >= 0.04 * side and _photo_like(arr, f)))
 
 
 def looks_like_signature(img) -> bool:
@@ -116,7 +138,21 @@ def looks_like_signature(img) -> bool:
     if not px:
         return False
     hues = {(r // 64, gg // 64, b // 64) for r, gg, b in px}
-    return len(hues) <= 4
+    if len(hues) > 4:
+        return False
+    return _thin_strokes(g)
+
+
+def _thin_strokes(g) -> bool:
+    """Handwriting is thin lines; logos and printed text blocks are thick solid shapes."""
+    import numpy as np
+    a = np.asarray(g) < 110
+    if a.sum() == 0:
+        return False
+    e = a.copy()
+    for _ in range(2):  # erode the ink twice with a cross; thin pen strokes vanish
+        e = e & np.roll(e, 1, 0) & np.roll(e, -1, 0) & np.roll(e, 1, 1) & np.roll(e, -1, 1)
+    return e.sum() / a.sum() < 0.2
 
 
 def gps_from_exif(img) -> bool:

@@ -74,3 +74,18 @@ FACE = os.environ.get("DPDP_TEST_FACE")  # optional local photo with one face
 def test_face_found():
     with Image.open(FACE) as im:
         assert media.count_faces(im) >= 1
+
+
+def test_logo_is_not_a_signature():
+    from PIL import Image, ImageDraw
+    from dpdp_scanner.media import looks_like_signature
+    logo = Image.new("RGB", (400, 120), "white")
+    d = ImageDraw.Draw(logo)
+    d.rectangle((20, 30, 120, 90), fill=(20, 40, 120))     # solid mark
+    d.rectangle((150, 45, 380, 75), fill=(20, 40, 120))    # thick word block
+    assert not looks_like_signature(logo)
+    sig = Image.new("RGB", (400, 120), "white")
+    d = ImageDraw.Draw(sig)
+    pts = [(20 + i * 6, 60 + int(25 * ((-1) ** i) * (i % 5) / 5)) for i in range(60)]
+    d.line(pts, fill=(10, 10, 60), width=2)
+    assert looks_like_signature(sig)

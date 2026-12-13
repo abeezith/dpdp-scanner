@@ -63,6 +63,7 @@ CATEGORIES = {
     "Marital status": "Personal",
     "Vehicle number": "Personal",
     "Child (under 18)": "Children",
+    "Possible Aadhaar": "Government ID",
     "GSTIN": "Business",
     "IP address": "Online identifier",
     "MAC address": "Online identifier",
@@ -346,6 +347,9 @@ HI_STOP = {
 }
 
 
+ROLE_NAME_RX = re.compile(r"\b(?:CHO|ANM|ASHA|AWW|MPW|CHW|Sahiya|Didi)\s*(?:ji\s+)?[-:,]?\s*([A-Z][a-z]{2,})(?:\s+([A-Z][a-z]{2,}))?")
+
+
 def trim_name(val: str) -> str:
     """Cut a captured name at the first non-name word (Hindi) and cap to 4 words."""
     words = val.split()
@@ -439,6 +443,8 @@ def is_minor(ptype: str, value: str) -> bool:
     """True when an age or a date of birth means the person is under 18 today."""
     import datetime as _dt
     v = normalise(str(value))
+    if ptype == "Age" and _DATEISH.search(v):
+        ptype = "Date of birth"
     if ptype == "Age":
         m = re.match(r"\s*(\d{1,3})(?:\.\d+)?\s*(month|mon|m\b|महीने|माह)?", v, F)
         if not m:
@@ -456,6 +462,21 @@ def is_minor(ptype: str, value: str) -> bool:
         y = int(years[0])
         return _dt.date.today().year - y < 18 and y <= _dt.date.today().year
     return False
+
+
+def mobile_ok(value: str) -> bool:
+    """A cell in a mobile column that really is an Indian mobile number (10 digits, optional 0/91)."""
+    d = re.sub(r"\D", "", normalise(str(value)))
+    if len(d) == 12 and d.startswith("91"):
+        d = d[2:]
+    elif len(d) == 11 and d.startswith("0"):
+        d = d[1:]
+    return len(d) == 10 and d[0] in "6789" and len(set(d)) > 2
+
+
+def possible_aadhaar(value: str) -> bool:
+    d = re.sub(r"\D", "", str(value))
+    return len(d) == 12 and d[0] in "23456789" and verhoeff_valid(d) and len(str(value).strip()) <= 14
 
 
 def known_name_token(value: str) -> bool:
@@ -663,6 +684,12 @@ def detect(text: str) -> list[Match]:
 
     for s_, e_, v_ in find_unlabelled_names(t):
         _add(out, "Name", MEDIUM, s_, e_, v_)
+    # "CHO Priya", "ASHA Sunita Devi": a worker's role followed by a known first name
+    for m in ROLE_NAME_RX.finditer(t):
+        if m.group(1).lower() in FIRST_NAMES:
+            end = m.end(2) if m.group(2) and (m.group(2).lower() in SURNAMES or m.group(2) in ("Devi", "Kumari")) \
+                else m.end(1)
+            _add(out, "Name", MEDIUM, m.start(1), end, t[m.start(1):end])
 
     out = _resolve_overlaps(out)
 
@@ -678,9 +705,14 @@ def detect(text: str) -> list[Match]:
             for line_m in re.finditer(r"[^\n]+", low):
                 line = line_m.group(0)
                 if _has(HEALTH_TERMS, f" {line} ") and any(line_m.start() <= x.start < line_m.end() for x in ids):
-                    term = next(h for h in HEALTH_TERMS if h in f" {line} ")
-                    tm = re.search(rf"(?<![a-z]){re.escape(term)}", line)
-                    if tm is None or (len(term) <= 3 and not re.search(rf"(?<![a-z]){re.escape(term)}(?![a-z])", line)):
+                    tm = term = None
+                    for h in HEALTH_TERMS:  # first term that stands as a word ("hiv" inside "Shivam" is not)
+                        rx = rf"(?<![a-z]){re.escape(h)}" + (r"(?![a-z])" if len(h) <= 3 else "")
+                        tm = re.search(rx, line)
+                        if tm:
+                            term = h
+                            break
+                    if tm is None:
                         continue
                     pos = line_m.start() + tm.start()
                     _add(out, "Health data", HIGH, pos, pos + len(term), term)
@@ -716,7 +748,8 @@ HEADER_RULES = [
                     r"blood ?pressure|\bbp\b|\bhb\b|ha?emoglobin|\bhrp\b|high ?risk|\banc\b|\bpnc\b|delivery|"
                     r"gestation|trimester|\btt ?\d?\b|\bifa\b|still ?birth|abortion|miscarriage|caesarean|"
                     r"\bc-?section|birth ?weight|immuni[sz]|vaccin|syphilis|hbsag|\bvdrl\b|treatment|complication|"
-                    r"referr|systolic|diastolic|categori[sz]ation ?\( ?mild|"
+                    r"referr|ref+er+al|systolic|diastolic|categori[sz]ation ?\( ?mild|follow-? ?up date|counsell?ing|"
+                    r"ambulance|admission|\bkit given|jacha|janani|\bjsy\b|\bjssk\b|place of anc|"
                     r"(?<![\u0900-\u097F])प्रसव|(?<![\u0900-\u097F])गर्भ|(?<![\u0900-\u097F])रोग(?![\u0900-\u097F])|(?<![\u0900-\u097F])बीमारी(?![\u0900-\u097F])|(?<![\u0900-\u097F])निदान(?![\u0900-\u097F])"),
     ("Mobile", r"mobile|\bmob\b|phone|contact ?(?:no|number)|whatsapp|(?<![\u0900-\u097F])मोबाइल(?![\u0900-\u097F])|(?<![\u0900-\u097F])फोन(?![\u0900-\u097F])|(?<![\u0900-\u097F])संपर्क(?![\u0900-\u097F])"),
     ("Email", r"e-?mail|(?<![\u0900-\u097F])ईमेल(?![\u0900-\u097F])"),
@@ -835,8 +868,12 @@ def value_fits(ptype: str, value: str) -> bool:
         words = v.replace(",", " ").split()
         return 1 <= len(words) <= 5 and all(_NAME_WORD.match(w) for w in words) and len(v) <= 60
     if ptype == "Age":
+        if _DATEISH.search(v):
+            return True  # a date of birth typed into the Age column
         m = re.match(r"^(\d{1,3})(?:\.\d+)?(?:\s*\w+)?$", v)
         return bool(m) and 0 < int(m.group(1)) <= 120
+    if ptype == "Mobile":
+        return mobile_ok(v)
     if ptype == "Date of birth":
         return bool(_DATEISH.search(v)) or bool(re.match(r"^\d{5}(?:\.\d+)?$", v))  # Excel serial
     if ptype == "Gender":

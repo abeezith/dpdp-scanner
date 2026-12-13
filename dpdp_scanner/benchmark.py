@@ -17,7 +17,7 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 
 from . import __version__, names
-from .detectors import _GST_CHARS, _V_D, _V_P
+from .detectors import _GST_CHARS, _V_D, _V_P, possible_aadhaar
 from .scanner import ScanConfig, scan_file
 
 DEV = str.maketrans("0123456789", "०१२३४५६७८९")
@@ -245,21 +245,25 @@ def t_pw_tracker(f: Fake, d, i):
     n = f.r.randint(6, 14)
     rows = [["S.No", "Name of\nPregnant women", "Husband_Name", "Mobile No.", "Village", "Age",
              "RCH ID", "ABHA No", "LMP Date", "EDD", "Hb", "BP", "HRP Type", "Name of ASHA"]]
-    minors = hrp_n = 0
+    minors = hrp_n = uid = 0
     for k in range(n):
         age = f.r.randint(16, 17) if k == 0 else f.r.randint(19, 38)
         hrp = f.r.choice(["Severe anaemia", "None", "PIH", "Previous C-section"])
         hrp_n += hrp != "None"  # "None" = no high-risk condition; not counted
         minors += age < 18
         lmp = date.today() - timedelta(days=f.r.randint(30, 250))
-        rows.append([k + 1, f.name(), f.name(), int(f.mobile()), f.r.choice(VILLAGES), age,
-                     int(f.digits(12)), int("91" + f.digits(12)), lmp, lmp + timedelta(days=280),
+        rch = f.digits(12)
+        uid += possible_aadhaar(rch)  # some 12-digit IDs pass the Aadhaar checksum by chance
+        mob = "#VALUE!" if k == 1 else int(f.mobile())  # Excel junk: a data-quality note, not a mobile
+        dob_or_age = (date.today() - timedelta(days=age * 365 + 40)) if k == 2 else age
+        rows.append([k + 1, f.name(), f.name(), mob, f.r.choice(VILLAGES), dob_or_age,
+                     int(rch), int("91" + f.digits(12)), lmp, lmp + timedelta(days=280),
                      round(f.r.uniform(7, 13), 1), f"{f.r.randint(100, 140)}/{f.r.randint(60, 90)}",
                      hrp, f.name()])
     p = os.path.join(d, f"PW_tracker_{i}.xlsx")
     _xlsx(p, "PW Tracker", rows)
-    return p, {"Name": 3 * n, "Mobile": n, "Address": n, "Age": n, "Child (under 18)": minors,
-               "Health ID": n, "ABHA number": n, "Health data": 4 * n + hrp_n}
+    return p, {"Name": 3 * n, "Mobile": n - 1, "Address": n, "Age": n, "Child (under 18)": minors,
+               "Health ID": n, "ABHA number": n, "Health data": 4 * n + hrp_n, "Possible Aadhaar": uid}
 
 
 def t_masha(f: Fake, d, i):

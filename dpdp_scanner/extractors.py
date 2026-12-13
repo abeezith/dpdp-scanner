@@ -19,7 +19,7 @@ from xml.etree import ElementTree as ET
 from . import media, ocr
 from .media import DirectHit
 from .detectors import (classify_header, is_minor, known_name_token, looks_like_header_row, norm_header,
-                        value_fits, weak_name_header)
+                        possible_aadhaar, value_fits, weak_name_header)
 
 
 class SkipFile(Exception):
@@ -91,6 +91,7 @@ def _cell_str(v) -> str:
 
 
 _NAME_ID = re.compile(r"\(\s*[A-Za-z]{0,4}\d{4,}\s*\)\s*$")
+ID_COLUMN_TYPES = {"Health ID", "Employee ID", "ABHA number"}  # not bank accounts: 12-digit accounts are common
 IDENTIFYING = {"Name", "Mobile", "Email", "Aadhaar", "Aadhaar VID", "PAN", "Voter ID", "Passport",
                "Driving licence", "Ration card", "ABHA number", "ABHA address", "Health ID", "Employee ID",
                "Bank account", "UAN / PF", "ESIC", "Date of birth", "Card number", "UPI ID", "User ID"}
@@ -122,6 +123,8 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
     known: dict[int, int] = {}
     minors: dict[int, int] = {}
     embedded_ids: dict[int, int] = {}
+    bad_cells: dict[int, int] = {}
+    maybe_uid: dict[int, int] = {}
     first_row = last_row = None
     for r, row in enumerate(rows):
         if r >= max_rows:
@@ -146,6 +149,10 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
         for c, v in enumerate(cells):
             if not v:
                 continue
+            if c in header_types and header_types[c] == "Mobile" and not value_fits("Mobile", v):
+                bad_cells[c] = bad_cells.get(c, 0) + 1
+            if c in header_types and header_types[c] in ID_COLUMN_TYPES and possible_aadhaar(v):
+                maybe_uid[c] = maybe_uid.get(c, 0) + 1
             if c in header_types and value_fits(header_types[c], v):
                 col_counts[c] = col_counts.get(c, 0) + 1
                 if header_types[c] == "Name" and known_name_token(v):
@@ -169,6 +176,9 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
             return known.get(c, 0) / col_counts[c] >= 0.2
         return True
     has_person = any(_ident(c) for c in header_types)
+    for c, n_bad in bad_cells.items():
+        yield SkipFile(f"data quality: {n_bad} cells in column '{norm_header(header[c])}' are not valid "
+                       "mobile numbers (wrong length, #VALUE!, ####) and were not counted")
     for c, t in header_types.items():
         if t in QUASI and not has_person:
             continue
@@ -184,6 +194,8 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
             yield ColumnHit(t, loc, group_of(c), n, header[c] if header else "")
             if minors.get(c):
                 yield ColumnHit("Child (under 18)", loc, group_of(c), minors[c], header[c] if header else "")
+            if maybe_uid.get(c):  # a 12-digit value passing the Aadhaar checksum inside another ID column
+                yield ColumnHit("Possible Aadhaar", loc, f"{group_of(c)}#uid", maybe_uid[c], header[c] if header else "")
             if embedded_ids.get(c):  # "Beneficiary Name (ID)": the ID in brackets is personal data too
                 h = norm_header(header[c]) if header else ""
                 idt = "Health ID" if re.search(r"beneficiar|patient|pregnan|\bpw\b|mother|rch", h, re.I) \
