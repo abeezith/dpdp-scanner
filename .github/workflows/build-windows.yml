@@ -79,17 +79,17 @@ jobs:
           $g = Get-Content -Raw gui-selftest.txt
           Write-Output $g
           if ($g -notmatch "webview: yes" -or $g -notmatch "ui: yes" -or $g -notmatch "faces: yes") { Write-Error "GUI exe is missing parts"; exit 1 }
-          $self = ./dist/dpdp-scan-v$env:VER.exe selftest | Out-String
+          $self = & "./dist/dpdp-scan-v$($env:VER).exe" selftest | Out-String
           Write-Output $self
           if ($self -notmatch "faces: yes") { Write-Error "face detector missing in exe"; exit 1 }
           Set-Content -Encoding utf8 smoke/a.txt -Value @("Name: Ramesh Kumar", "Aadhaar: 2345 6789 0124", "मोबाइल: ९८७६५४३२१०")
           Get-Content smoke/a.txt
-          ./dist/dpdp-scan-v$env:VER.exe scan smoke --out smoke-out
+          & "./dist/dpdp-scan-v$($env:VER).exe" scan smoke --out smoke-out
           $csv = Get-ChildItem -Recurse smoke-out -Filter findings.csv | Select-Object -First 1
           Get-Content $csv.FullName
           $text = Get-Content -Raw $csv.FullName
           foreach ($t in @("Name", "Aadhaar", "Mobile")) { if ($text -notmatch ",$t,") { Write-Error "missing $t"; exit 1 } }
-          $bm = ./dist/dpdp-scan-v$env:VER.exe benchmark --out bench-out | Out-String
+          $bm = & "./dist/dpdp-scan-v$($env:VER).exe" benchmark --out bench-out | Out-String
           Write-Output $bm
           if ($bm -notmatch "recall: 100.0%  precision: 100.0%") { Write-Error "golden set accuracy dropped"; exit 1 }
 
