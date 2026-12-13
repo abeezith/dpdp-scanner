@@ -62,7 +62,7 @@ CATEGORIES = {
     "Caste": "Personal",
     "Marital status": "Personal",
     "Vehicle number": "Personal",
-    "GSTIN": "Business",
+    "Child (under 18)": "Children",
     "Other language": "Language",
 }
 
@@ -72,7 +72,7 @@ PRIORITY = {  # higher wins when two matches overlap
     "Voter ID": 70, "Email": 70, "ABHA address": 72, "UPI ID": 71,
     "Bank account": 65, "UAN / PF": 64, "ESIC": 63, "Health ID": 62,
     "Ration card": 61, "Employee ID": 60, "Mobile": 55, "Date of birth": 50,
-    "Name": 45, "Address": 40, "Vehicle number": 35, "Salary": 34,
+    "Name": 45, "Address": 40, "Child (under 18)": 10, "Vehicle number": 35, "Salary": 34,
     "PIN code": 30, "Age": 20, "Gender": 20, "Religion": 20, "Caste": 20,
     "Marital status": 20,
 }
@@ -407,6 +407,29 @@ def find_unlabelled_names(t: str):
                 i += n
 
 
+def is_minor(ptype: str, value: str) -> bool:
+    """True when an age or a date of birth means the person is under 18 today."""
+    import datetime as _dt
+    v = normalise(str(value))
+    if ptype == "Age":
+        m = re.match(r"\s*(\d{1,3})(?:\.\d+)?\s*(month|mon|m\b|महीने|माह)?", v, F)
+        if not m:
+            return False
+        n = int(m.group(1))
+        return 0 <= (n / 12 if m.group(2) else n) < 18
+    if ptype == "Date of birth":
+        years = re.findall(r"(?<!\d)((?:19|20)\d{2})(?!\d)", v)
+        if not years:
+            m = re.search(r"\d{1,2}[/\-. ]\d{1,2}[/\-. ](\d{2})$", v.strip())
+            if not m:
+                return False
+            yy = int(m.group(1))
+            years = [str(2000 + yy if yy <= _dt.date.today().year % 100 else 1900 + yy)]
+        y = int(years[0])
+        return _dt.date.today().year - y < 18 and y <= _dt.date.today().year
+    return False
+
+
 def known_name_token(value: str) -> bool:
     return any(w.lower() in FIRST_NAMES or w.lower() in SURNAMES or w in FIRST_NAMES_HI or w in SURNAMES_HI
                for w in str(value).split())
@@ -463,13 +486,14 @@ def detect(text: str) -> list[Match]:
         _add(out, "ABHA address", HIGH, m.start(), m.end(), m.group(0))
 
     # --- GSTIN / PAN / IFSC / EPIC / passport / DL ---
-    for m in RX["gstin"].finditer(t):
-        if gstin_valid(m.group(0)):
-            _add(out, "GSTIN", MEDIUM, m.start(), m.end(), m.group(0))
+    # GSTIN is a business registration, not an individual's data under DPDP: used only to
+    # stop the PAN inside it from being reported.
+    gst_spans = [(m.start(), m.end()) for m in RX["gstin"].finditer(t) if gstin_valid(m.group(0))]
     for m in RX["pan"].finditer(t):
+        if any(a <= m.start() < b for a, b in gst_spans):
+            continue
         _add(out, "PAN", HIGH, m.start(), m.end(), m.group(0))
-    for m in RX["ifsc"].finditer(t):
-        _add(out, "IFSC", MEDIUM, m.start(), m.end(), m.group(0))
+    # IFSC is a bank branch code, not personal data: it only marks nearby account numbers.
     for m in RX["epic"].finditer(t):
         ctx = _ctx(low, m.start(), m.end())
         if _has(NEG_CONTEXT, ctx) and not _has(VOTER_CTX, ctx):
@@ -573,6 +597,11 @@ def detect(text: str) -> list[Match]:
 
     out = _resolve_overlaps(out)
 
+    # --- Children (DPDP s.9, Rule 10): age or date of birth under 18 ---
+    for x in list(out):
+        if x.pii_type in ("Age", "Date of birth") and is_minor(x.pii_type, x.value):
+            _add(out, "Child (under 18)", HIGH, x.start, x.end, x.value)
+
     # --- Health linkage: health term near an identifier on the same line ---
     if out and _has(HEALTH_TERMS, low):
         ids = [x for x in out if x.category in ("Government ID", "Contact", "Health", "Personal")]
@@ -620,7 +649,6 @@ HEADER_RULES = [
     ("Address", r"address|\baddr\b|(?<![\u0900-\u097F])पता(?![\u0900-\u097F])|(?<![\u0900-\u097F])निवास(?![\u0900-\u097F])"),
     ("PIN code", r"pin ?code|\bpin\b|postal|(?<![\u0900-\u097F])पिन(?![\u0900-\u097F])"),
     ("Bank account", r"account ?(?:no|number)|\ba/?c\b|acct|bank ?account|(?<![\u0900-\u097F])खाता(?![\u0900-\u097F])"),
-    ("IFSC", r"ifsc"),
     ("UPI ID", r"\bupi\b"),
     ("UAN / PF", r"\buan\b|\bpf\b|\bepf\b"),
     ("ESIC", r"esic"),

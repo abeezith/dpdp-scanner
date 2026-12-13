@@ -17,7 +17,7 @@ from typing import Callable, Iterator
 from xml.etree import ElementTree as ET
 
 from . import ocr
-from .detectors import classify_header, known_name_token, looks_like_header_row, value_fits
+from .detectors import classify_header, is_minor, known_name_token, looks_like_header_row, value_fits
 
 
 class SkipFile(Exception):
@@ -98,6 +98,7 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
     header_types: dict[int, str] = {}
     col_counts: dict[int, int] = {}
     known: dict[int, int] = {}
+    minors: dict[int, int] = {}
     first_row = last_row = None
     for r, row in enumerate(rows):
         if r >= max_rows:
@@ -123,6 +124,8 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
                 col_counts[c] = col_counts.get(c, 0) + 1
                 if header_types[c] == "Name" and known_name_token(v):
                     known[c] = known.get(c, 0) + 1
+                if header_types[c] in ("Age", "Date of birth") and is_minor(header_types[c], v):
+                    minors[c] = minors.get(c, 0) + 1
             starts.append(pos)
             meta.append((ref(r, c), group_of(c)))
             parts.append(v)
@@ -139,6 +142,8 @@ def table_segments(name: str, rows: Iterator[list], ref: Callable[[int, int], st
                    else ref(first_row, c) if first_row == last_row
                    else f"{ref(first_row, c)} … {ref(last_row, c)}")
             yield ColumnHit(t, loc, group_of(c), n, header[c] if header else "")
+            if minors.get(c):
+                yield ColumnHit("Child (under 18)", loc, group_of(c), minors[c], header[c] if header else "")
 
 
 def _decode(data: bytes) -> str:

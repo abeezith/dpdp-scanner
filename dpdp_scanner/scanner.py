@@ -59,7 +59,7 @@ class FileResult:
             return "none"
         cats = {CATEGORIES.get(t, "") for t in self.counts}
         strong = any(f.confidence == HIGH for f in self.findings)
-        if self.total >= 50 or (strong and cats & {"Government ID", "Health", "Financial"}):
+        if self.total >= 50 or (strong and cats & {"Government ID", "Health", "Financial", "Children"}):
             return "high"
         if strong or self.total >= 10:
             return "medium"
@@ -93,7 +93,7 @@ def mask(pii_type: str, value: str) -> str:
         return " ".join(w[:1] + "***" for w in v.split()[:4])
     if pii_type in ("Address",):
         return v[:4] + "***"
-    if pii_type in ("Health data", "Gender", "Religion", "Caste", "Marital status", "Age"):
+    if pii_type in ("Health data", "Gender", "Religion", "Caste", "Marital status", "Age", "Child (under 18)"):
         return "***"
     if pii_type == "Date of birth":
         return "**/**/" + (digits_only[-4:] if len(digits_only) >= 4 else "****")

@@ -45,7 +45,9 @@ def test_checksums():
     ("Nikshay ID: 12345678", "Health ID"),
     ("Salary: Rs. 45,000", "Salary"),
     ("Caste: OBC", "Caste"),
-    ("GSTIN 27AAPFU0939F1ZV", "GSTIN"),
+    ("Age: 12 years", "Child (under 18)"),
+    ("उम्र: ८ वर्ष", "Child (under 18)"),
+    ("DOB: 05/03/2015", "Child (under 18)"),
 ])
 def test_detects(text, expected):
     assert expected in types(text), (text, types(text))
@@ -150,3 +152,11 @@ def test_hindi_label_inside_word():
 def test_address_stops_at_next_label():
     ms = {m.pii_type: m.value for m in detect("पता: ग्राम रामपुर, जिला सीहोर नाम: रमेश कुमार")}
     assert ms["Address"] == "ग्राम रामपुर, जिला सीहोर" and ms["Name"] == "रमेश कुमार"
+
+
+def test_not_personal_under_dpdp():
+    # business registration and bank branch codes are not an individual's data
+    assert not types("GSTIN 27AAPFU0939F1ZV")
+    assert not types("IFSC SBIN0001234")
+    assert "Child (under 18)" not in types("Age: 34")
+    assert "Child (under 18)" not in types("DOB: 12/05/1985")

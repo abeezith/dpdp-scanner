@@ -26,7 +26,7 @@ def test_scan_files(sample_dir, tmp_path):
     assert "Other language" in r["tamil.txt"].counts
     assert "clean.txt" not in r
     assert r["list.csv"].counts["Mobile"] == 2 and r["list.csv"].counts["Name"] == 2
-    assert {"PAN", "Bank account", "IFSC", "Name"} <= set(r["staff.xlsx"].counts)
+    assert {"PAN", "Bank account", "Name"} <= set(r["staff.xlsx"].counts)
     assert any(f.location.startswith("Staff!B2") for f in r["staff.xlsx"].findings)
     assert {"Name", "Mobile", "Date of birth", "Aadhaar"} <= set(r["form.docx"].counts)
     assert {"Name", "Email"} <= set(r["deck.pptx"].counts)
@@ -77,3 +77,12 @@ def test_column_false_positives(tmp_path):
     st = Scanner(ScanConfig(roots=[str(d)], ocr=False)).run()
     counts = st.results[0].counts
     assert counts == {"Name": 2}, counts
+
+
+def test_child_column(tmp_path):
+    d = tmp_path / "in"
+    d.mkdir()
+    (d / "kids.csv").write_text("Student Name,Age,Mobile\nRavi Kumar,9,9876543210\nSita Devi,17,9123456780\nAnil Sharma,25,9988776655\n")
+    st = Scanner(ScanConfig(roots=[str(d)], ocr=False)).run()
+    assert st.results[0].counts.get("Child (under 18)") == 2
+    assert st.results[0].risk == "high"
