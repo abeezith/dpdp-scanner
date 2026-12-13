@@ -125,23 +125,26 @@ def render_html(d: dict) -> str:
     return f"""<!DOCTYPE html><html lang=en><head><meta charset=utf-8>
 <title>DPDP PII scan · {e(m['hostname'])}</title>
 <style>
-body{{font:14px/1.5 'Segoe UI',system-ui,sans-serif;margin:24px auto;max-width:1100px;color:#1d2433;padding:0 16px}}
+body{{font:14px/1.5 'Segoe UI',system-ui,sans-serif;margin:0;color:#14213D;background:#F3F6FA}}
+.top{{background:linear-gradient(90deg,#0B1F3A,#173A66);color:#fff;padding:22px 32px}} .top .meta{{color:#B9C7DD}}
+main{{max-width:1140px;margin:0 auto;padding:8px 24px 40px}}
 h1{{font-size:22px;margin:0}} h2{{font-size:17px;margin-top:28px}}
 .meta{{color:#5b6475}} .cards{{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}}
-.card{{border:1px solid #dde2ea;border-radius:8px;padding:10px 16px;min-width:150px}}
-.card b{{display:block;font-size:22px}} table{{border-collapse:collapse;width:100%;margin:6px 0}}
+.card{{background:#fff;border:1px solid #E3E8EF;border-radius:12px;padding:12px 18px;min-width:160px;box-shadow:0 1px 2px rgba(16,41,77,.06)}}
+.card b{{display:block;font-size:24px;color:#10294D}} table{{border-collapse:collapse;width:100%;margin:6px 0}}
 td,th{{border-bottom:1px solid #eceff4;padding:4px 8px;text-align:left;vertical-align:top}}
-.n{{text-align:right}} details{{border:1px solid #e3e7ee;border-radius:6px;margin:6px 0;padding:6px 10px}}
+.n{{text-align:right}} details{{background:#fff;border:1px solid #E3E8EF;border-radius:10px;margin:8px 0;padding:8px 12px}}
 summary{{cursor:pointer}} .path{{color:#5b6475;font-size:12px;word-break:break-all;margin-left:4px}}
 .risk{{display:inline-block;border-radius:4px;padding:0 6px;font-size:12px;color:#fff;background:#8a93a3}}
-.risk.high{{background:#c0392b}} .risk.medium{{background:#d68910}} .risk.low{{background:#2e86c1}}
+.risk.high{{background:#B42318}} .risk.medium{{background:#B54708}} .risk.low{{background:#175CD3}}
+table{{background:#fff}} h2{{color:#10294D}}
 .note{{color:#8a5a00;font-size:12px}}
 </style></head><body>
-<h1>DPDP personal data scan</h1>
+<div class=top><h1>DPDP personal data scan</h1>
 <div class=meta>Laptop <b>{e(m['hostname'])}</b> · user {e(m['user'])} · {e(m['started'])} to {e(m['finished'])} ·
 folders: {e(', '.join(m['roots']))} · OCR {'on' if m['ocr'] else 'off'} · v{e(m['tool_version'])}
-{' · <b>stopped early</b>' if m['stopped_early'] else ''}</div>
-<div class=cards>
+{' · <b>stopped early</b>' if m['stopped_early'] else ''}</div></div>
+<main><div class=cards>
 <div class=card><b>{m['files_scanned']}</b>files scanned</div>
 <div class=card><b>{s['files_with_pii']}</b>files with PII</div>
 <div class=card><b>{s['high_risk_files']}</b>high-risk files</div>
@@ -152,4 +155,4 @@ folders: {e(', '.join(m['roots']))} · OCR {'on' if m['ocr'] else 'off'} · v{e(
 <h2>PII by type</h2><table><tr><th>Type</th><th>Category</th><th class=n>Count</th></tr>{type_rows}</table>
 <h2>Files</h2>{''.join(file_rows) or '<p>No personal data found.</p>'}
 <h2>Databases</h2><table><tr><th>Path</th><th>Kind</th><th>Scanned</th><th>Note</th></tr>{dbs}</table>
-</body></html>"""
+</main></body></html>"""

@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DPDP PII Scanner</title>
+<style>
+:root{
+  --navy-900:#0B1F3A; --navy-800:#10294D; --navy-700:#173A66; --navy-100:#E7EEF8;
+  --teal-600:#0E8C7E; --teal-500:#12A594; --teal-50:#E6F6F3;
+  --bg:#F3F6FA; --card:#FFFFFF; --line:#E3E8EF; --line-2:#EEF2F7;
+  --text:#14213D; --muted:#5B6B82; --faint:#8A97AB;
+  --high:#B42318; --high-bg:#FDECEA; --med:#B54708; --med-bg:#FEF3E2; --low:#175CD3; --low-bg:#EAF2FF;
+  --radius:12px; --shadow:0 1px 2px rgba(16,41,77,.06),0 4px 16px rgba(16,41,77,.06);
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Noto Sans","Noto Sans Devanagari",sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{font:14px/1.45 var(--font);color:var(--text);background:var(--bg);display:flex;flex-direction:column;overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.5}
+svg{flex:none}
+
+/* top bar */
+.top{background:linear-gradient(90deg,var(--navy-900),var(--navy-700));color:#fff;padding:14px 28px;display:flex;align-items:center;gap:14px;box-shadow:0 2px 8px rgba(11,31,58,.25);z-index:2}
+.logo{width:38px;height:38px;border-radius:10px;background:rgba(255,255,255,.1);display:grid;place-items:center;border:1px solid rgba(255,255,255,.18)}
+.brand h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.2px}
+.brand p{margin:1px 0 0;font-size:12.5px;color:#B9C7DD}
+.top .spacer{flex:1}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.22);color:#DDE7F5;background:rgba(255,255,255,.06)}
+.chip.ok{border-color:rgba(18,165,148,.6);color:#BFF0E8;background:rgba(18,165,148,.14)}
+
+/* layout */
+.wrap{flex:1;display:grid;grid-template-columns:330px 1fr;gap:20px;padding:20px 28px;min-height:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.side{display:flex;flex-direction:column;gap:16px;min-height:0;overflow:auto}
+.side .card{padding:18px}
+.h{font-size:12px;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;margin:0 0 12px}
+.folders{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:6px;max-height:170px;overflow:auto}
+.folders li{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#FAFBFD;font-size:13px}
+.folders li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.folders li button{border:0;background:none;color:var(--faint);padding:2px;border-radius:6px;display:grid}
+.folders li button:hover{color:var(--high);background:var(--high-bg)}
+.empty-folders{font-size:13px;color:var(--faint);padding:8px 0}
+.row{display:flex;gap:8px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--text);padding:8px 14px;font-weight:550;transition:background .15s,border-color .15s,box-shadow .15s}
+.btn:hover:not(:disabled){background:#F6F8FB;border-color:#CBD5E1}
+.btn.grow{flex:1}
+.btn.primary{background:var(--teal-600);border-color:var(--teal-600);color:#fff;padding:12px 16px;font-size:15px;box-shadow:0 2px 6px rgba(14,140,126,.3)}
+.btn.primary:hover:not(:disabled){background:#0B7A6E;border-color:#0B7A6E}
+.btn.navy{background:var(--navy-800);border-color:var(--navy-800);color:#fff}
+.btn.navy:hover:not(:disabled){background:var(--navy-700)}
+.btn.danger{color:var(--high)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+.btn.ghost:hover:not(:disabled){background:var(--line-2)}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line-2)}
+.opt:first-of-type{border-top:0}
+.opt b{font-weight:550;display:block;font-size:13.5px}
+.opt small{color:var(--muted);font-size:12px}
+.switch{position:relative;width:40px;height:22px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch i{position:absolute;inset:0;background:#CBD5E1;border-radius:999px;transition:.2s}
+.switch i:before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.switch input:checked+i{background:var(--teal-500)}
+.switch input:checked+i:before{transform:translateX(18px)}
+.switch input:disabled+i{opacity:.5}
+.num{width:76px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;text-align:right}
+.actions{display:flex;flex-direction:column;gap:8px}
+.trust{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:8px}
+.trust div{display:flex;gap:8px;align-items:flex-start}
+.trust svg{color:var(--teal-600);margin-top:1px}
+
+/* main */
+.main{display:flex;flex-direction:column;gap:16px;min-height:0;min-width:0}
+.progress{padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.progress .line1{display:flex;align-items:center;gap:10px}
+.status{font-weight:600}
+.sub{color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:8px;background:var(--line-2);border-radius:999px;overflow:hidden;position:relative}
+.bar>div{height:100%;background:linear-gradient(90deg,var(--teal-600),var(--teal-500));border-radius:999px;width:0;transition:width .4s}
+.bar.indet>div{width:30%;position:absolute;animation:ind 1.2s ease-in-out infinite}
+@keyframes ind{0%{left:-30%}100%{left:100%}}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--faint)}
+.dot.run{background:var(--teal-500);box-shadow:0 0 0 4px rgba(18,165,148,.18)}
+.dot.done{background:var(--navy-700)}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.tile{padding:14px 16px;display:flex;gap:12px;align-items:center}
+.tile .ic{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:var(--navy-100);color:var(--navy-700)}
+.tile.warn .ic{background:var(--high-bg);color:var(--high)}
+.tile.teal .ic{background:var(--teal-50);color:var(--teal-600)}
+.tile b{display:block;font-size:22px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.tile span{font-size:12px;color:var(--muted)}
+
+.panel{flex:1;display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;align-items:center;gap:4px;padding:10px 12px 0;border-bottom:1px solid var(--line)}
+.tab{border:0;background:none;padding:10px 14px;color:var(--muted);font-weight:600;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.on{color:var(--navy-800);border-bottom-color:var(--teal-600)}
+.badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:var(--line-2);color:var(--muted);font-size:11.5px;margin-left:6px;text-align:center}
+.tab.on .badge{background:var(--teal-50);color:var(--teal-600)}
+.tabs .spacer{flex:1}
+.search{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-bottom:8px;width:280px;color:var(--faint)}
+.search input{border:0;outline:0;font:inherit;flex:1;color:var(--text);background:transparent}
+.tablewrap{flex:1;overflow:auto;min-height:0}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+thead th{position:sticky;top:0;background:#F8FAFC;text-align:left;font-weight:600;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.5px;padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none;white-space:nowrap}
+thead th.r{text-align:right}
+thead th .arr{opacity:.5;margin-left:4px}
+tbody td{padding:11px 14px;border-bottom:1px solid var(--line-2);vertical-align:middle}
+tbody tr{cursor:pointer;transition:background .12s}
+tbody tr:hover{background:#F7FAFD}
+tbody tr.sel{background:#EEF5FF}
+td.r{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+td .fname{font-weight:600;color:var(--navy-800)}
+td .path{color:var(--faint);font-size:12px;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.pill:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.pill.high{color:var(--high);background:var(--high-bg)}
+.pill.medium{color:var(--med);background:var(--med-bg)}
+.pill.low{color:var(--low);background:var(--low-bg)}
+.pill.none{color:var(--muted);background:var(--line-2)}
+.tags{display:flex;flex-wrap:wrap;gap:4px;max-width:380px}
+.tag{font-size:12px;padding:2px 8px;border-radius:6px;background:var(--navy-100);color:var(--navy-700);white-space:nowrap}
+.tag.more{background:var(--line-2);color:var(--muted)}
+.empty{padding:60px 20px;text-align:center;color:var(--muted)}
+.empty svg{color:#C3CEDD;margin-bottom:10px}
+.empty b{display:block;color:var(--text);font-size:15px;margin-bottom:4px}
+.check{width:18px;height:18px;border-radius:5px;border:1.5px solid #B8C4D4;display:inline-grid;place-items:center;background:#fff}
+.check.on{background:var(--teal-600);border-color:var(--teal-600);color:#fff}
+.dbbar{padding:12px 14px;border-top:1px solid var(--line);display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px}
+
+/* footer */
+.foot{display:flex;align-items:center;gap:10px;padding:12px 28px;background:#fff;border-top:1px solid var(--line)}
+.foot .where{color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+
+/* drawer */
+.scrim{position:fixed;inset:0;background:rgba(11,31,58,.28);opacity:0;pointer-events:none;transition:.2s;z-index:5}
+.scrim.on{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:560px;max-width:92vw;background:#fff;box-shadow:-8px 0 30px rgba(11,31,58,.18);transform:translateX(100%);transition:transform .25s;z-index:6;display:flex;flex-direction:column}
+.drawer.on{transform:none}
+.drawer header{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start}
+.drawer header h2{font-size:16px;margin:0 0 4px;word-break:break-all}
+.drawer header p{margin:0;color:var(--muted);font-size:12px;word-break:break-all}
+.drawer .body{flex:1;overflow:auto;padding:6px 0}
+.drawer .meta{display:flex;gap:16px;flex-wrap:wrap;padding:12px 20px;color:var(--muted);font-size:12.5px;border-bottom:1px solid var(--line-2)}
+.drawer .note{margin:12px 20px;padding:10px 12px;border-radius:8px;background:var(--med-bg);color:var(--med);font-size:12.5px}
+.drawer table td{padding:9px 20px}
+.conf{font-size:11.5px;font-weight:600}
+.conf.high{color:var(--high)} .conf.medium{color:var(--med)} .conf.low{color:var(--low)}
+.mono{font-family:Consolas,"Cascadia Mono",ui-monospace,monospace;font-size:12.5px;color:var(--muted)}
+.toast{position:fixed;bottom:76px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--navy-900);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;transition:.25s;z-index:9;max-width:70vw}
+.toast.on{opacity:1;transform:translateX(-50%)}
+@media (max-width:1180px){.tiles{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-shield" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 3 4.5 6v5.5c0 4.6 3.1 8.4 7.5 9.5 4.4-1.1 7.5-4.9 7.5-9.5V6L12 3Z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m8.8 12 2.2 2.2 4.4-4.6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z"/></symbol>
+  <symbol id="i-drive" viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16.5" cy="12" r="1.2" fill="currentColor"/><path d="M7 12h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5L8 5.5Z" fill="currentColor"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M6.5 3.5h7l4 4v13h-11v-17Z"/><path fill="none" stroke="currentColor" stroke-width="1.8" d="M13.5 3.5v4h4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4L12 4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="17" r="1" fill="currentColor"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.5 12.5V4.5h8l9 9-8 8-9-9Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="8" cy="9" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 6v12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m20 20-4.5-4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-report" viewBox="0 0 24 24"><rect x="4.5" y="3.5" width="15" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 9h8M8 12.5h8M8 16h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12 20 4l-5 16-3-7-8-1Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.8" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="logo"><svg width="22" height="22"><use href="#i-shield"/></svg></div>
+  <div class="brand">
+    <h1>DPDP PII Scanner</h1>
+    <p>Personal data discovery under the DPDP Act 2023 and DPDP Rules 2025</p>
+  </div>
+  <div class="spacer"></div>
+  <span class="chip ok"><svg width="14" height="14"><use href="#i-lock"/></svg>Runs offline · data never leaves this laptop</span>
+  <span class="chip" id="ver">v–</span>
+</header>
+
+<div class="wrap">
+  <aside class="side">
+    <section class="card">
+      <h3 class="h">What to scan</h3>
+      <ul class="folders" id="folders"></ul>
+      <div class="row">
+        <button class="btn grow" id="addFolder"><svg width="16" height="16"><use href="#i-folder"/></svg>Add folder</button>
+        <button class="btn grow" id="allDrives"><svg width="16" height="16"><use href="#i-drive"/></svg>All drives</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3 class="h">Options</h3>
+      <div class="opt"><div><b>Read images and scanned PDFs</b><small id="ocrNote">Text recognition in English and Hindi</small></div>
+        <label class="switch"><input type="checkbox" id="ocr"><i></i></label></div>
+      <div class="opt"><div><b>Include app data</b><small>Hidden program folders (slower)</small></div>
+        <label class="switch"><input type="checkbox" id="appdata"><i></i></label></div>
+      <div class="opt"><div><b>Skip files larger than</b><small>Megabytes</small></div>
+        <input class="num" type="number" id="maxmb" min="1" max="2000"></div>
+    </section>
+
+    <section class="actions">
+      <button class="btn primary" id="start"><svg width="16" height="16"><use href="#i-play"/></svg>Start scan</button>
+      <div class="row">
+        <button class="btn grow danger" id="stop" disabled><svg width="14" height="14"><use href="#i-stop"/></svg>Stop</button>
+        <button class="btn grow" id="clear">Clear results</button>
+      </div>
+    </section>
+
+    <section class="trust">
+      <div><svg width="14" height="14"><use href="#i-check"/></svg>Only lists where personal data is. Values are masked in every report.</div>
+      <div><svg width="14" height="14"><use href="#i-check"/></svg>Never changes, moves or deletes your files.</div>
+      <div><svg width="14" height="14"><use href="#i-check"/></svg>No internet needed. Reports are sent only when you press Send.</div>
+    </section>
+  </aside>
+
+  <main class="main">
+    <section class="card progress">
+      <div class="line1"><span class="dot" id="dot"></span><span class="status" id="status">Ready to scan</span></div>
+      <div class="bar" id="bar"><div id="barFill"></div></div>
+      <div class="sub" id="sub">Choose folders on the left and press Start scan.</div>
+    </section>
+
+    <section class="tiles">
+      <div class="card tile"><div class="ic"><svg width="20" height="20"><use href="#i-file"/></svg></div><div><b id="t-scanned">0</b><span>Files scanned</span></div></div>
+      <div class="card tile teal"><div class="ic"><svg width="20" height="20"><use href="#i-user"/></svg></div><div><b id="t-pii">0</b><span>Files with personal data</span></div></div>
+      <div class="card tile warn"><div class="ic"><svg width="20" height="20"><use href="#i-alert"/></svg></div><div><b id="t-high">0</b><span>High-risk files</span></div></div>
+      <div class="card tile"><div class="ic"><svg width="20" height="20"><use href="#i-tag"/></svg></div><div><b id="t-items">0</b><span>PII items found</span></div></div>
+      <div class="card tile"><div class="ic"><svg width="20" height="20"><use href="#i-db"/></svg></div><div><b id="t-dbs">0</b><span>Databases found</span></div></div>
+    </section>
+
+    <section class="card panel">
+      <div class="tabs">
+        <button class="tab on" data-tab="files">Files with personal data<span class="badge" id="b-files">0</span></button>
+        <button class="tab" data-tab="dbs">Databases<span class="badge" id="b-dbs">0</span></button>
+        <div class="spacer"></div>
+        <label class="search" id="searchBox"><svg width="15" height="15"><use href="#i-search"/></svg><input id="q" placeholder="Filter by file, type or PII"></label>
+      </div>
+      <div class="tablewrap" id="filesView">
+        <table>
+          <thead><tr>
+            <th data-k="risk">Risk<span class="arr"></span></th>
+            <th data-k="name">File name<span class="arr"></span></th>
+            <th data-k="types">PII Type<span class="arr"></span></th>
+            <th data-k="count" class="r">PII Count<span class="arr"></span></th>
+            <th data-k="ftype">File type<span class="arr"></span></th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div class="empty" id="emptyFiles"><svg width="44" height="44"><use href="#i-shield"/></svg><b>No results yet</b>Files that contain personal data will appear here as they are found.</div>
+        <div class="empty" id="noMatch" hidden><b>No matches</b>Nothing matches “<span id="noMatchQ"></span>”.</div>
+      </div>
+      <div class="tablewrap" id="dbsView" hidden>
+        <table>
+          <thead><tr><th style="width:56px">Scan</th><th>Database</th><th>Kind</th><th>Status</th></tr></thead>
+          <tbody id="dbrows"></tbody>
+        </table>
+        <div class="empty" id="emptyDbs"><svg width="44" height="44"><use href="#i-db"/></svg><b>No databases found yet</b>Databases found during the scan are listed here first, so you can choose which to scan.</div>
+      </div>
+      <div class="dbbar" id="dbbar" hidden>
+        <span style="flex:1">Tick the databases to scan. Server databases are listed only.</span>
+        <button class="btn navy" id="scanDbs"><svg width="15" height="15"><use href="#i-db"/></svg>Scan selected databases</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer class="foot">
+  <button class="btn navy" id="openReport" disabled><svg width="16" height="16"><use href="#i-report"/></svg>Open report</button>
+  <button class="btn" id="openFolder" disabled><svg width="16" height="16"><use href="#i-folder"/></svg>Report folder</button>
+  <button class="btn" id="send" disabled hidden><svg width="16" height="16"><use href="#i-send"/></svg>Send to central server</button>
+  <span class="where" id="where"></span>
+</footer>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer">
+  <header>
+    <div style="flex:1;min-width:0"><h2 id="d-name"></h2><p id="d-path"></p></div>
+    <button class="btn ghost" id="d-close" title="Close"><svg width="18" height="18"><use href="#i-x"/></svg></button>
+  </header>
+  <div class="meta" id="d-meta"></div>
+  <div id="d-notes"></div>
+  <div class="body">
+    <table><thead><tr><th>Location in file</th><th>PII type</th><th class="r">Count</th><th>Hint</th></tr></thead><tbody id="d-rows"></tbody></table>
+  </div>
+  <div class="foot" style="padding:12px 20px"><button class="btn" id="d-open"><svg width="16" height="16"><use href="#i-eye"/></svg>Show file in folder</button></div>
+</aside>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => Number(n || 0).toLocaleString("en-IN");
+let api, roots = [], data = {results: [], dbs: []}, sort = {k: "risk", desc: true}, tab = "files", cfg = {}, current = null;
+const riskRank = {high: 3, medium: 2, low: 1, none: 0};
+
+function toast(msg){ const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
+
+function renderFolders(){
+  const ul = $("#folders");
+  ul.innerHTML = roots.length ? roots.map((r, i) =>
+    `<li><svg width="16" height="16" style="color:var(--navy-700)"><use href="#i-folder"/></svg><span title="${esc(r)}">${esc(r)}</span>
+     <button data-i="${i}" title="Remove"><svg width="14" height="14"><use href="#i-x"/></svg></button></li>`).join("")
+    : `<li class="empty-folders" style="border:0;background:none">No folders selected</li>`;
+  ul.querySelectorAll("button[data-i]").forEach(b => b.onclick = () => { roots.splice(+b.dataset.i, 1); renderFolders(); });
+}
+
+function renderRows(){
+  const q = $("#q").value.trim().toLowerCase();
+  let rows = data.results.filter(r => !q || (r.name + " " + r.path + " " + r.ftype + " " + r.types.map(t => t[0]).join(" ")).toLowerCase().includes(q));
+  const k = sort.k, dir = sort.desc ? -1 : 1;
+  rows.sort((a, b) => {
+    let x, y;
+    if (k === "risk") { x = riskRank[a.risk] * 1e9 + a.count; y = riskRank[b.risk] * 1e9 + b.count; }
+    else if (k === "count") { x = a.count; y = b.count; }
+    else if (k === "types") { x = a.types[0]?.[0] || ""; y = b.types[0]?.[0] || ""; }
+    else { x = (a[k] || "").toLowerCase(); y = (b[k] || "").toLowerCase(); }
+    return x < y ? -dir : x > y ? dir : 0;
+  });
+  $("#rows").innerHTML = rows.map(r => {
+    const tags = r.types.slice(0, 4).map(([t, n]) => `<span class="tag">${esc(t)} · ${fmt(n)}</span>`).join("") +
+      (r.types.length > 4 ? `<span class="tag more">+${r.types.length - 4} more</span>` : "");
+    return `<tr data-id="${r.id}" class="${current === r.id ? "sel" : ""}">
+      <td><span class="pill ${r.risk}">${r.risk[0].toUpperCase() + r.risk.slice(1)}</span></td>
+      <td><div class="fname">${esc(r.name)}</div><div class="path" title="${esc(r.path)}">${esc(r.path)}</div></td>
+      <td><div class="tags">${tags}</div></td>
+      <td class="r">${fmt(r.count)}</td>
+      <td>${esc(r.ftype)}</td></tr>`;
+  }).join("");
+  $("#emptyFiles").hidden = data.results.length > 0;
+  $("#noMatch").hidden = !(data.results.length && !rows.length);
+  $("#noMatchQ").textContent = q;
+  $("#rows").querySelectorAll("tr").forEach(tr => tr.onclick = () => openDetails(+tr.dataset.id));
+  document.querySelectorAll("thead th[data-k]").forEach(th => th.querySelector(".arr").textContent = th.dataset.k === sort.k ? (sort.desc ? "▼" : "▲") : "");
+}
+
+function renderDbs(running){
+  const dbs = data.dbs;
+  $("#dbrows").innerHTML = dbs.map(d => `<tr data-id="${d.id}">
+    <td>${d.scannable ? `<span class="check ${d.selected ? "on" : ""}">${d.selected ? '<svg width="12" height="12"><use href="#i-check"/></svg>' : ""}</span>` : '<span class="mono">—</span>'}</td>
+    <td><div class="fname">${esc(d.path.split(/[\\/]/).pop() || d.path)}</div><div class="path" title="${esc(d.path)}">${esc(d.path)}</div></td>
+    <td>${esc(d.kind)}</td>
+    <td>${d.scanned ? '<span class="pill low">Scanned</span>' : d.scannable ? '<span class="pill none">Not scanned yet</span>' : `<span class="sub">${esc(d.note || "Listed only")}</span>`}</td></tr>`).join("");
+  $("#emptyDbs").hidden = dbs.length > 0;
+  $("#dbrows").querySelectorAll("tr").forEach(tr => tr.onclick = async () => { await api.toggle_db(+tr.dataset.id); poll(); });
+  const pending = dbs.some(d => d.scannable && !d.scanned && d.selected);
+  $("#scanDbs").disabled = running || !pending;
+}
+
+function setTab(t){
+  tab = t;
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  $("#filesView").hidden = t !== "files"; $("#dbsView").hidden = t !== "dbs";
+  $("#dbbar").hidden = t !== "dbs" || !data.dbs.length; $("#searchBox").style.visibility = t === "files" ? "visible" : "hidden";
+}
+
+let wasRunning = false;
+async function poll(){
+  const s = await api.state();
+  data = s;
+  const running = s.running;
+  const tiles = s.tiles || {scanned: 0, pii: 0, high: 0, items: 0, dbs: 0};
+  for (const k in tiles) $("#t-" + k).textContent = fmt(tiles[k]);
+  $("#b-files").textContent = fmt(s.results.length); $("#b-dbs").textContent = fmt(s.dbs.length);
+  $("#start").disabled = running; $("#stop").disabled = !running; $("#clear").disabled = running;
+  const bar = $("#bar"), fill = $("#barFill"), dot = $("#dot");
+  if (!s.started) {
+    $("#status").textContent = "Ready to scan"; $("#sub").textContent = "Choose folders on the left and press Start scan.";
+    bar.classList.remove("indet"); fill.style.width = "0"; dot.className = "dot";
+  } else if (running) {
+    dot.className = "dot run";
+    if (s.phase === "list") { bar.classList.add("indet"); $("#status").textContent = `Finding files… ${fmt(s.files_seen)} checked`; }
+    else { bar.classList.remove("indet"); fill.style.width = (100 * s.files_scanned / Math.max(1, s.files_total)).toFixed(1) + "%";
+      $("#status").textContent = `Scanning ${fmt(s.files_scanned)} of ${fmt(s.files_total)} files`; }
+    $("#sub").textContent = s.current || "";
+  } else {
+    bar.classList.remove("indet"); fill.style.width = "100%"; dot.className = "dot done";
+    $("#status").textContent = (s.stopped ? "Scan stopped. " : "Scan complete. ") + `${fmt(tiles.pii)} of ${fmt(tiles.scanned)} files contain personal data.`;
+    $("#sub").textContent = s.error ? s.error : (s.dbs.some(d => d.scannable && !d.scanned) ? "Databases were found. Open the Databases tab to choose which to scan." : "Open the report for the full list with locations inside each file.");
+  }
+  const rep = !!s.report_folder;
+  $("#openReport").disabled = !rep; $("#openFolder").disabled = !rep; $("#send").disabled = !rep;
+  $("#where").textContent = rep ? "Saved to " + s.report_folder : "Reports are saved in " + (cfg.output_dir || "");
+  renderRows(); renderDbs(running);
+  if (wasRunning && !running && s.dbs.some(d => d.scannable && !d.scanned)) setTab("dbs");
+  if (tab === "dbs") $("#dbbar").hidden = !s.dbs.length;
+  wasRunning = running;
+}
+
+async function openDetails(id){
+  const d = await api.details(id);
+  if (!d) return;
+  current = id;
+  $("#d-name").textContent = d.name; $("#d-path").textContent = d.path;
+  $("#d-meta").innerHTML = `<span class="pill ${d.risk}">${d.risk[0].toUpperCase() + d.risk.slice(1)} risk</span><span>${esc(d.ftype)}</span><span>${fmt(d.count)} PII items</span><span>Modified ${esc(d.modified)}</span>` + (d.languages.length ? `<span>${esc(d.languages.join(", "))}</span>` : "");
+  $("#d-notes").innerHTML = d.notes.length ? `<div class="note">${esc(d.notes.join(" · "))}</div>` : "";
+  $("#d-rows").innerHTML = d.findings.map(f => `<tr><td>${esc(f.location)}</td><td>${esc(f.type)}<div class="conf ${f.confidence}">${esc(f.confidence[0].toUpperCase() + f.confidence.slice(1))} confidence</div></td><td class="r">${fmt(f.count)}</td><td class="mono">${esc(f.hint)}</td></tr>`).join("");
+  $("#d-open").onclick = () => api.open_file_location(d.path);
+  $("#drawer").classList.add("on"); $("#scrim").classList.add("on");
+  renderRows();
+}
+function closeDetails(){ current = null; $("#drawer").classList.remove("on"); $("#scrim").classList.remove("on"); renderRows(); }
+
+async function boot(){
+  api = window.pywebview.api;
+  cfg = await api.init();
+  $("#ver").textContent = "v" + cfg.version;
+  roots = cfg.roots.slice(); renderFolders();
+  $("#ocr").checked = cfg.ocr; $("#ocr").disabled = !cfg.ocr_available;
+  if (!cfg.ocr_available) $("#ocrNote").textContent = "Not installed in this version (use the full download)";
+  $("#appdata").checked = cfg.include_appdata; $("#maxmb").value = cfg.max_file_mb;
+  if (cfg.can_send) $("#send").hidden = false;
+  $("#addFolder").onclick = async () => { const f = await api.pick_folder(); if (f && !roots.includes(f)) { roots.push(f); renderFolders(); } };
+  $("#allDrives").onclick = async () => { roots = await api.all_drives(); renderFolders(); };
+  $("#start").onclick = async () => {
+    const r = await api.start_scan({roots, ocr: $("#ocr").checked, include_appdata: $("#appdata").checked, max_file_mb: +$("#maxmb").value || 100});
+    if (!r.ok) toast(r.error); else { setTab("files"); closeDetails(); poll(); }
+  };
+  $("#stop").onclick = () => { api.stop(); $("#status").textContent = "Stopping…"; };
+  $("#clear").onclick = async () => { await api.clear(); $("#q").value = ""; closeDetails(); setTab("files"); poll(); };
+  $("#scanDbs").onclick = async () => { await api.scan_dbs(); poll(); };
+  $("#openReport").onclick = () => api.open_report();
+  $("#openFolder").onclick = () => api.open_folder();
+  $("#send").onclick = async () => { if (!confirm("Send the report (file names, paths and counts; no personal data values) to " + cfg.server_url + "?")) return; const r = await api.send_report(); toast(r.message); };
+  $("#q").oninput = renderRows;
+  document.querySelectorAll(".tab").forEach(b => b.onclick = () => setTab(b.dataset.tab));
+  document.querySelectorAll("thead th[data-k]").forEach(th => th.onclick = () => { const k = th.dataset.k; sort = {k, desc: sort.k === k ? !sort.desc : (k === "risk" || k === "count")}; renderRows(); });
+  $("#d-close").onclick = closeDetails; $("#scrim").onclick = closeDetails;
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeDetails(); });
+  poll(); setInterval(poll, 600);
+}
+if (window.pywebview && window.pywebview.api) boot(); else window.addEventListener("pywebviewready", boot);
+</script>
+</body>
+</html>

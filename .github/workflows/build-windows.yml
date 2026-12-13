@@ -30,7 +30,7 @@ jobs:
 
       - name: Build GUI and CLI executables
         run: |
-          pyinstaller --noconfirm --onefile --windowed --name DPDP-Scanner --collect-data docx --collect-data pptx --collect-data sv_ttk --add-data "dpdp_scanner/models;dpdp_scanner/models" run_gui.py
+          pyinstaller --noconfirm --onefile --windowed --name DPDP-Scanner --collect-data docx --collect-data pptx --collect-data sv_ttk --collect-all webview --add-data "dpdp_scanner/models;dpdp_scanner/models" --add-data "dpdp_scanner/ui;dpdp_scanner/ui" run_gui.py
           pyinstaller --noconfirm --onefile --console --name dpdp-scan --collect-data docx --collect-data pptx --add-data "dpdp_scanner/models;dpdp_scanner/models" run_cli.py
 
       - name: Package lite (no OCR)
@@ -66,6 +66,10 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force smoke | Out-Null
+          Start-Process -Wait -FilePath ./dist/DPDP-Scanner.exe -ArgumentList "--selftest", "$PWD\gui-selftest.txt"
+          $g = Get-Content -Raw gui-selftest.txt
+          Write-Output $g
+          if ($g -notmatch "webview: yes" -or $g -notmatch "ui: yes" -or $g -notmatch "faces: yes") { Write-Error "GUI exe is missing parts"; exit 1 }
           $self = ./dist/dpdp-scan.exe selftest | Out-String
           Write-Output $self
           if ($self -notmatch "faces: yes") { Write-Error "face detector missing in exe"; exit 1 }
