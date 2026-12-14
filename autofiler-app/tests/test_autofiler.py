@@ -248,3 +248,58 @@ def test_deep_folders_and_drive_root(env, tmp_path):
     f = env["inbox"] / "zeta_plan_9.txt"
     f.write_text("zeta plan", encoding="utf-8")
     assert m.score(Item.from_path(str(f)))["suggestions"][0]["folder"].endswith("Siwan Deep Five")
+
+
+def _age(p, days):
+    import time as _t
+    t = _t.time() - days * 86400
+    os.utime(p, (t, t))
+
+
+def test_cleanup_finds_and_bins(tmp_path, monkeypatch):
+    from autofiler import cleanup
+    from autofiler.cleanup_ui import CleanupApi
+    monkeypatch.setenv("AUTOFILER_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HOME", str(tmp_path / "user"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "user"))
+    dl = tmp_path / "user" / "Downloads"
+    proj = tmp_path / "user" / "Projects"
+    (dl / "Report_files").mkdir(parents=True)
+    proj.mkdir()
+    (dl / "Report_files" / "a.txt").write_text("x")
+    files = {"setup_zoom.exe": 60, "~$budget.xlsx": 5, "big.part": 5, "Report_files.zip": 1,
+             "plan copy.pdf": 1, "notes_v1.docx": 3, "notes_v2.docx": 1}
+    for n, d in files.items():
+        (dl / n).write_bytes(n.encode())
+        _age(dl / n, d)
+    (dl / "plan copy.pdf").write_bytes(b"same plan")
+    (proj / "plan.pdf").write_bytes(b"same plan")
+    (dl / "empty").mkdir()
+    _age(dl / "empty", 3)
+    con = index.connect()
+    found = {os.path.basename(f.path): f for f in cleanup.scan(con, cleanup.Options([str(dl), str(proj)], include_system_temp=False))}
+    assert found["setup_zoom.exe"].category == "installer"
+    assert found["~$budget.xlsx"].category == "temp" and found["big.part"].category == "temp"
+    assert found["Report_files.zip"].category == "unzipped"
+    assert found["plan copy.pdf"].category == "duplicate" and found["plan copy.pdf"].keep.endswith("plan.pdf")
+    assert "plan.pdf" not in found
+    assert found["notes_v1.docx"].category == "version" and not found["notes_v1.docx"].selected
+    assert "notes_v2.docx" not in found
+    assert found["empty"].category == "empty"
+    api = CleanupApi()
+    api.found = list(found.values())
+    r = api.move_to_bin([f.path for f in found.values() if f.selected])
+    assert not r["failed"], r["failed"]
+    assert r["moved"] == sum(1 for f in found.values() if f.selected)
+    assert not (dl / "setup_zoom.exe").exists() and (dl / "notes_v1.docx").exists()
+    bins = list((tmp_path / "user" / "PF Cleanup Bin").glob("*/*"))
+    assert len(bins) == r["moved"]
+    assert all(x["ok"] for x in api.undo(r["batch"]))
+    assert (dl / "setup_zoom.exe").exists() and (dl / "empty").is_dir()
+
+
+def test_version_key():
+    from autofiler.cleanup import version_key
+    assert version_key("Chairman Review_V1.pptx") == version_key("Chairman Review (3).pptx") == "chairman review.pptx"
+    assert version_key("Report - Copy.docx") == version_key("Report_final.docx") == "report.docx"
+    assert version_key("ab_2.pdf") == ""

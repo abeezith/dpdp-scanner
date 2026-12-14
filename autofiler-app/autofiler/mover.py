@@ -28,10 +28,12 @@ def free_name(folder: str, name: str) -> str:
     return cand
 
 
-def check_movable(path: str) -> None:
+def check_movable(path: str, allow_dir: bool = False, allow_partial: bool = False) -> None:
+    if allow_dir and os.path.isdir(path):
+        return
     if not os.path.isfile(path):
         raise MoveError("file is gone")
-    if os.path.splitext(path)[1].lower() in PARTIAL_EXT:
+    if not allow_partial and os.path.splitext(path)[1].lower() in PARTIAL_EXT:
         raise MoveError("still downloading")
     if sys.platform == "win32":
         try:
@@ -53,11 +55,14 @@ def _log_csv(row: list) -> None:
         w.writerow(row)
 
 
-def move(con: sqlite3.Connection, src: str, folder: str, batch: str | None = None, rank: int = 0) -> dict:
-    check_movable(src)
+def move(con: sqlite3.Connection, src: str, folder: str, batch: str | None = None, rank: int = 0,
+         make_folder: bool = False, allow_dir: bool = False, allow_partial: bool = False) -> dict:
+    check_movable(src, allow_dir, allow_partial)
+    if make_folder:
+        os.makedirs(folder, exist_ok=True)
     if not os.path.isdir(folder):
         raise MoveError("target folder not found")
-    site, _ = download_source(src)
+    site, _ = download_source(src) if os.path.isfile(src) else ("", "")
     dst = free_name(folder, os.path.basename(src))
     shutil.move(src, dst)
     batch = batch or uuid.uuid4().hex[:10]

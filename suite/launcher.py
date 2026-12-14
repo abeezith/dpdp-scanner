@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 TOOLS = [
     {"id": "dpdp-scanner", "name": "DPDP PII Scanner", "exe": "DPDP-Scanner-v*.exe",
@@ -18,6 +18,8 @@ TOOLS = [
      "extra": {"pattern": os.path.join("tesseract", "tesseract.exe"), "label": "Hindi + English OCR"}},
     {"id": "autofiler", "name": "AutoFiler", "exe": "AutoFiler-v*.exe",
      "blurb": "Suggests the right project folder for each download; one click files it, every move can be undone."},
+    {"id": "cleanup", "name": "PF Cleanup", "exe": "PF-Cleanup-v*.exe",
+     "blurb": "Finds temp files, old installers, unzipped archives, duplicates and old versions. Moves them to a bin you empty; never deletes."},
 ]
 
 
@@ -83,7 +85,7 @@ def main() -> int:
         return 0
     import webview
     webview.create_window("PF Desktop Tools", os.path.join(ui_dir(), "index.html"), js_api=Api(),
-                          width=820, height=560, min_size=(640, 460))
+                          width=820, height=680, min_size=(640, 460))
     webview.start()
     return 0
 

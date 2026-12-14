@@ -32,12 +32,16 @@ jobs:
         run: |
           pyinstaller --noconfirm --onefile --windowed --name AutoFiler-v${{ env.VER }} --collect-all webview --add-data "autofiler/ui;autofiler/ui" run_gui.py
           pyinstaller --noconfirm --onefile --console --name autofiler-cli-v${{ env.VER }} run_cli.py
+          pyinstaller --noconfirm --onefile --windowed --name PF-Cleanup-v${{ env.VER }} --collect-all webview --add-data "autofiler/ui;autofiler/ui" run_cleanup.py
       - name: Smoke test
         shell: pwsh
         run: |
           Start-Process -Wait -FilePath ./dist/AutoFiler-v$env:VER.exe -ArgumentList "--selftest", "$PWD\gui-selftest.txt"
           $g = Get-Content -Raw gui-selftest.txt; Write-Output $g
           if ($g -notmatch "webview: yes" -or $g -notmatch "ui: yes") { Write-Error "GUI exe is missing parts"; exit 1 }
+          Start-Process -Wait -FilePath ./dist/PF-Cleanup-v$env:VER.exe -ArgumentList "--selftest", "$PWD\clean-selftest.txt"
+          $c = Get-Content -Raw clean-selftest.txt; Write-Output $c
+          if ($c -notmatch "ui: yes") { Write-Error "Cleanup exe is missing its page"; exit 1 }
           $cli = "./dist/autofiler-cli-v$($env:VER).exe"
           New-Item -ItemType Directory -Force smoke/Projects/Siwan, smoke/Projects/Course, smoke/Inbox | Out-Null
           Set-Content smoke/Projects/Siwan/Siwan_ANC_Oct.txt "ANC register Siwan ASHA"

@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PF Cleanup</title>
+<style>
+:root{--navy:#0B1F3A;--teal:#0E8C7E;--teal2:#d8f0ec;--line:#dde3ea;--quiet:#5b6b7f;--bg:#f4f6f9}
+*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--navy);background:var(--bg);font-size:14px}
+header{background:var(--navy);color:#fff;padding:14px 20px;display:flex;align-items:baseline;gap:12px}header h1{margin:0;font-size:17px}header span{color:#b9c6d8;font-size:12px}
+main{padding:14px 20px;max-width:1180px;margin:auto}
+.box{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:12px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:7px 12px;cursor:pointer;font-size:13px;color:var(--navy)}
+.btn.pri{background:var(--teal);color:#fff;border-color:var(--teal)}.btn:disabled{opacity:.5;cursor:default}
+.folders span{display:inline-flex;gap:6px;align-items:center;background:#eef2f6;border-radius:14px;padding:3px 10px;font-size:12px;margin:2px}
+.folders a{color:#b23b3b;cursor:pointer}
+.status{color:var(--quiet);font-size:13px;margin-left:auto}
+.cats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.cat{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer}
+.cat.on{border-color:var(--teal);box-shadow:0 0 0 2px var(--teal2)}.cat b{display:block;font-size:13px}.cat small{color:var(--quiet)}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line)}
+td,th{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;font-size:12.5px;vertical-align:top}th{color:var(--quiet);font-weight:600;position:sticky;top:0;background:#fff}
+.nm{font-weight:600;cursor:pointer;word-break:break-all}.nm:hover{text-decoration:underline}.dim{color:var(--quiet);word-break:break-all}
+.foot{position:sticky;bottom:0;background:var(--bg);padding:10px 0;display:flex;gap:10px;align-items:center}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:6px;display:none;gap:12px}
+.toast a{color:#7fd6c9;cursor:pointer;text-decoration:underline}
+.note{font-size:12px;color:var(--quiet)}
+</style></head><body>
+<header><h1>PF Cleanup</h1><span id="ver"></span><span>Finds what can go. Moves it to a Cleanup bin you empty yourself. Never deletes.</span></header>
+<main>
+<div class="box"><div class="bar"><b>Look in:</b><span class="folders" id="folders"></span><button class="btn" id="add">Add folder</button>
+  <label class="note"><input type="checkbox" id="systemp" checked> Windows temp folder</label>
+  <button class="btn pri" id="scan">Scan</button><span class="status" id="st"></span></div></div>
+<div class="cats" id="cats"></div>
+<div id="tablewrap"></div>
+<div class="foot"><button class="btn pri" id="move" disabled>Move ticked to Cleanup bin</button><button class="btn" id="openbin">Open Cleanup bin</button>
+  <span class="note">Duplicates keep one copy (preferably outside Downloads). Older versions and large files start unticked.</span></div>
+</main>
+<div class="toast" id="toast"><span id="tmsg"></span><a id="tundo">Undo</a></div>
+<script>
+let api, items = [], sum = [], cat = "", picked = new Set(), folders = [], lastBatch = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const size = b => b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : b >= 1e3 ? Math.round(b / 1e3) + " KB" : b + " B";
+const dir = p => p.replace(/[\\/][^\\/]*$/, "");
+function drawFolders(){ $("folders").innerHTML = folders.map((f, i) => `<span>${esc(f)} <a data-i="${i}">x</a></span>`).join("") || "<span>none</span>";
+  document.querySelectorAll("#folders a").forEach(a => a.onclick = async () => { folders.splice(+a.dataset.i, 1); await api.set_folders(folders); drawFolders(); }); }
+$("add").onclick = async () => { const p = await api.pick_folder(); if (p && !folders.includes(p)) { folders.push(p); await api.set_folders(folders); drawFolders(); } };
+async function poll(){ const s = await api.status(); $("st").textContent = s.error || (s.busy ? `Scanning... ${s.done} files` : s.msg);
+  if (s.busy) setTimeout(poll, 400); else { const r = await api.results(); items = r.items; sum = r.summary; picked = new Set(items.filter(i => i.selected).map(i => i.path)); draw(); } }
+$("scan").onclick = async () => { await api.start_scan($("systemp").checked); poll(); };
+function draw(){
+  $("cats").innerHTML = sum.map(c => `<div class="cat ${cat === c.key ? "on" : ""}" data-k="${c.key}"><b>${esc(c.label)}</b><small>${c.count} items · ${size(c.bytes)}</small></div>`).join("");
+  document.querySelectorAll(".cat").forEach(c => c.onclick = () => { cat = cat === c.dataset.k ? "" : c.dataset.k; draw(); });
+  const list = items.filter(i => !cat || i.category === cat);
+  $("tablewrap").innerHTML = list.length ? `<table><thead><tr><th><input type="checkbox" id="all"></th><th>Item</th><th>Why</th><th>Size</th><th>Age</th><th>Copy that stays</th></tr></thead><tbody>` +
+    list.map(i => `<tr><td><input type="checkbox" data-p="${esc(i.path)}" ${picked.has(i.path) ? "checked" : ""}></td>
+    <td><span class="nm" data-o="${esc(i.path)}">${esc(i.name)}</span><div class="dim">${esc(dir(i.path))}</div></td><td>${esc(i.why)}</td>
+    <td>${i.is_dir ? "" : size(i.size)}</td><td>${i.age_days} d</td><td class="dim">${i.keep ? `<span class="nm" data-o="${esc(i.keep)}">${esc(i.keep)}</span>` : ""}</td></tr>`).join("") + "</tbody></table>"
+    : `<div class="box note">${sum.length ? "Nothing in this group." : "Pick folders and click Scan. Nothing is moved until you click Move."}</div>`;
+  document.querySelectorAll("[data-p]").forEach(c => c.onchange = () => { c.checked ? picked.add(c.dataset.p) : picked.delete(c.dataset.p); foot(); });
+  document.querySelectorAll("[data-o]").forEach(n => n.onclick = () => api.open_path(n.dataset.o));
+  const all = $("all"); if (all) all.onchange = () => { list.forEach(i => all.checked ? picked.add(i.path) : picked.delete(i.path)); draw(); };
+  foot(); }
+function foot(){ const sel = items.filter(i => picked.has(i.path)); $("move").disabled = !sel.length;
+  $("move").textContent = `Move ${sel.length} ticked (${size(sel.reduce((a, i) => a + i.size, 0))}) to Cleanup bin`; }
+$("move").onclick = async () => { const r = await api.move_to_bin([...picked]); const res = await api.results(); items = res.items; sum = res.summary;
+  picked = new Set(items.filter(i => i.selected).map(i => i.path)); draw(); lastBatch = r.batch;
+  toast(`Moved ${r.moved} items (${size(r.bytes)}) to the Cleanup bin` + (r.failed.length ? `; ${r.failed.length} in use, skipped` : "")); };
+$("openbin").onclick = () => api.open_bin();
+function toast(m){ $("tmsg").textContent = m; $("toast").style.display = "flex"; clearTimeout(toast.t); toast.t = setTimeout(() => $("toast").style.display = "none", 10000); }
+$("tundo").onclick = async () => { if (!lastBatch) return; await api.undo(lastBatch); $("toast").style.display = "none"; toast("Put back. Scan again to refresh."); lastBatch = null; };
+window.addEventListener("pywebviewready", async () => { api = window.pywebview.api; const i = await api.init(); folders = i.folders; $("ver").textContent = "v" + i.version; drawFolders(); });
+</script></body></html>
