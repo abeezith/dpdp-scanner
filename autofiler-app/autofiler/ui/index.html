@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>AutoFiler</title>
+<style>
+:root{--navy:#0B1F3A;--teal:#0E8C7E;--teal2:#d8f0ec;--ink:#0B1F3A;--quiet:#5b6b7f;--line:#dde3ea;--bg:#f4f6f9;--amber:#8a6100;--amberbg:#fff3d6}
+*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:14px}
+header{background:var(--navy);color:#fff;display:flex;align-items:center;gap:24px;padding:0 20px;height:52px}
+header h1{font-size:17px;margin:0;font-weight:600}header h1 span{color:#7fd6c9;font-weight:400;font-size:12px;margin-left:6px}
+nav button{background:none;border:0;color:#c9d4e3;font-size:14px;padding:16px 10px;cursor:pointer;border-bottom:3px solid transparent}
+nav button.on{color:#fff;border-color:var(--teal)}
+main{padding:16px 20px;max-width:1180px;margin:auto}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:7px 12px;cursor:pointer;font-size:13px;color:var(--ink)}
+.btn:hover{border-color:var(--teal)}.btn.pri{background:var(--teal);color:#fff;border-color:var(--teal)}.btn:disabled{opacity:.5;cursor:default}
+.status{color:var(--quiet);font-size:13px;margin-left:auto}
+.prog{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin:-4px 0 12px}.prog i{display:block;height:100%;background:var(--teal);width:0}
+.filters button{border:1px solid var(--line);background:#fff;border-radius:14px;padding:4px 12px;font-size:12px;cursor:pointer}
+.filters button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:10px}
+.card.sel{border-color:var(--teal);box-shadow:0 0 0 2px var(--teal2)}
+.top{display:flex;gap:10px;align-items:baseline}.fname{font-weight:600;cursor:pointer;word-break:break-all}.fname:hover{text-decoration:underline}
+.meta{color:var(--quiet);font-size:12px}.pill{font-size:11px;padding:2px 8px;border-radius:10px;margin-left:auto;white-space:nowrap}
+.Sure{background:var(--teal2);color:var(--teal)}.Maybe{background:var(--amberbg);color:var(--amber)}.Notsure{background:#eceff3;color:var(--quiet)}
+.sugs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.sug{border:1px solid var(--line);border-radius:6px;padding:8px 10px;cursor:pointer;text-align:left;background:#fff;font:inherit;color:inherit}
+.sug:hover{border-color:var(--teal);background:#f3fbf9}.sug b{display:block;font-size:13px;word-break:break-all}.sug small{color:var(--quiet);display:block;margin-top:3px}
+.sug .k{float:right;color:var(--quiet);font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 5px}
+.acts{display:flex;gap:6px;margin-top:8px}.acts .btn{padding:4px 10px;font-size:12px}
+.empty{color:var(--quiet);text-align:center;padding:40px}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:8px}
+td,th{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:13px;vertical-align:top}th{color:var(--quiet);font-weight:600}
+.undone{color:var(--quiet);text-decoration:line-through}
+.box{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:12px}
+.box h2{font-size:15px;margin:0 0 4px}.box p{margin:0 0 10px;color:var(--quiet);font-size:13px}
+.flist div{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #eef1f4;font-size:13px}
+.x{border:0;background:none;color:#b23b3b;cursor:pointer}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:6px;display:none;gap:12px;align-items:center}
+.toast a{color:#7fd6c9;cursor:pointer;text-decoration:underline}
+.dup{font-size:11px;padding:2px 8px;border-radius:10px;background:#fde8e8;color:#9b2c2c;white-space:nowrap}
+.hint{font-size:12px;color:var(--quiet)}
+</style></head>
+<body>
+<header><h1>AutoFiler<span id="ver"></span></h1>
+<nav><button data-tab="inbox" class="on">Inbox</button><button data-tab="history">History</button><button data-tab="settings">Settings</button></nav></header>
+<main>
+<section id="inbox">
+  <div class="bar">
+    <button class="btn pri" id="refresh">Find folders for my files</button>
+    <button class="btn" id="acceptSure" disabled>Accept all sure</button>
+    <button class="btn" id="spares" hidden>Set aside spare duplicates</button>
+    <button class="btn" id="report">Open report</button>
+    <span class="status" id="st"></span>
+  </div>
+  <div class="prog"><i id="pg"></i></div>
+  <div class="bar filters" id="filters"><button data-f="all" class="on">All</button><button data-f="Sure">Sure</button><button data-f="Maybe">Maybe</button><button data-f="Not sure">Not sure</button>
+    <span class="hint" style="margin-left:auto">Keys: up/down to pick a file, 1 2 3 to file it, O other folder, S skip</span></div>
+  <div id="list"><div class="empty">Click "Find folders for my files" to see suggestions. Nothing moves until you click a folder.</div></div>
+</section>
+<section id="history" hidden>
+  <div class="bar"><button class="btn" id="undoLast">Undo last batch</button><span class="status">Every move is listed here and can be undone.</span></div>
+  <table><thead><tr><th>When</th><th>File</th><th>Moved to</th><th></th></tr></thead><tbody id="hist"></tbody></table>
+</section>
+<section id="settings" hidden>
+  <div class="box"><h2>Inbox folders</h2><p>Where downloads pile up. Only files directly inside are suggested.</p><div class="flist" id="inboxes"></div><button class="btn" data-add="inboxes">Add folder</button></div>
+  <div class="box"><h2>Project roots</h2><p>Folders that hold your project folders. A whole drive such as E:\ works too; Windows and program folders are skipped. Every folder up to <select id="depth"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select> levels below a root can be suggested.</p><div class="flist" id="roots"></div><button class="btn" data-add="roots">Add folder</button></div>
+  <div class="box"><h2>Never suggest</h2><p>Folders to leave out (for example archives).</p><div class="flist" id="exclude"></div><button class="btn" data-add="exclude">Add folder</button></div>
+  <div class="bar"><button class="btn pri" id="save">Save and index</button><button class="btn" id="selftest">Test accuracy on my folders</button><span class="status" id="idx"></span></div>
+  <p class="hint" id="home"></p>
+</section>
+</main>
+<div class="toast" id="toast"><span id="tmsg"></span><a id="tmore"></a><a id="tundo">Undo</a></div>
+<script>
+let api, info, results = [], filter = "all", sel = 0, lastMove = null, cfg = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const short = p => { const parts = p.split(/[\\/]/); return parts.slice(-2).join(" / "); };
+
+function tab(name){ document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  ["inbox","history","settings"].forEach(t => $(t).hidden = t !== name); if (name === "history") loadHistory(); }
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => tab(b.dataset.tab));
+
+let more = null;
+function toast(msg, undo, extra){ more = extra || null; $("tmore").textContent = extra ? extra.label : ""; $("tmore").style.display = extra ? "" : "none"; $("tmsg").textContent = msg; $("tundo").style.display = undo ? "" : "none"; $("toast").style.display = "flex";
+  lastMove = undo || null; clearTimeout(toast.t); toast.t = setTimeout(() => $("toast").style.display = "none", extra ? 15000 : 6000); }
+$("tmore").onclick = async () => { if (!more) return; const m = more; $("toast").style.display = "none"; const res = await api.apply_group(m.group, m.folder);
+  if (!res.ok) return; results = await api.results_list(); render(); toast(`Filed ${res.moved} more files there`, {batch: res.batch}); };
+async function offerRest(r, folder, label){ if (!r.group) return toast(label.msg, label.undo); const left = await api.group_left(r.group.name);
+  toast(label.msg, label.undo, left ? {label: `Also file the other ${left} "${r.group.name}" files there`, group: r.group.name, folder} : null); }
+$("tundo").onclick = async () => { if (!lastMove) return; await api.undo(lastMove.id ?? null, lastMove.batch ?? null); $("toast").style.display = "none"; toast("Undone. Click Find folders to refresh."); };
+
+async function poll(after){ const s = await api.status(); $("st").textContent = s.error || (s.busy ? `${s.kind === "index" ? "Indexing" : "Working"}... ${s.done}${s.total ? " / " + s.total : ""}  ${s.msg}` : s.msg);
+  $("idx").textContent = $("st").textContent; $("pg").style.width = s.total ? (100 * s.done / s.total) + "%" : (s.busy ? "30%" : "0");
+  if (s.busy) setTimeout(() => poll(after), 400); else { $("pg").style.width = "0"; after && after(s); } }
+
+async function refresh(){ const r = await api.start_suggest(); if (!r.ok) return; poll(async () => { results = await api.results_list(); sel = 0; render(); }); }
+$("refresh").onclick = refresh;
+$("report").onclick = () => api.open_report();
+$("spares").onclick = async () => { const r = await api.move_spares(); results = await api.results_list(); render();
+  toast(`Moved ${r.moved} spare copies to "Duplicates (AutoFiler)" in your inbox. Nothing was deleted.`, {batch: r.batch}); };
+$("acceptSure").onclick = async () => { const r = await api.accept_sure(); results = await api.results_list(); render();
+  toast(`Filed ${r.moved} files` + (r.failed.length ? `, ${r.failed.length} could not move` : ""), {batch: r.batch}); };
+document.querySelectorAll("#filters button").forEach(b => b.onclick = () => { filter = b.dataset.f; document.querySelectorAll("#filters button").forEach(x => x.classList.toggle("on", x === b)); sel = 0; render(); });
+
+function shown(){ return results.filter(r => filter === "all" || r.band === filter); }
+function render(){
+  const list = shown(), nSure = results.filter(r => r.band === "Sure").length;
+  const nSpare = results.filter(r => r.spare).length; $("spares").hidden = !nSpare; $("spares").textContent = `Set aside spare duplicates (${nSpare})`;
+  $("acceptSure").disabled = !nSure; $("acceptSure").textContent = `Accept all sure (${nSure})`;
+  if (!list.length) { $("list").innerHTML = `<div class="empty">${results.length ? "Nothing in this group." : "Inbox is clear."}</div>`; return; }
+  $("list").innerHTML = list.map((r, i) => `<div class="card ${i === sel ? "sel" : ""}" data-i="${i}">
+    <div class="top"><span class="fname" data-open="${esc(r.path)}">${esc(r.name)}</span>
+    <span class="meta">${r.size_kb} KB · ${r.age_days} days old${r.site ? " · from " + esc(r.site) : ""}</span>${r.duplicates ? `<span class="dup" title="${esc(r.duplicates.join("\n"))}">${r.spare ? "Spare copy of " : "Same as "}${esc(short(r.duplicates[0]))}${r.duplicates.length > 1 ? " +" + (r.duplicates.length - 1) : ""}</span>` : ""}<span class="pill ${r.band.replace(" ", "")}">${r.band}</span></div>
+    <div class="sugs">${r.suggestions.map((s, k) => `<button class="sug" data-i="${i}" data-k="${k}"><span class="k">${k + 1}</span><b>${esc(s.rel)}</b><small>${esc(s.reasons.join("; "))}</small></button>`).join("") || `<span class="meta">No good match in your project folders yet.${r.group ? " Looks like a new project:" : " Use Other folder; it will learn from it."}</span>`}</div>
+    <div class="acts">${r.group ? `<button class="btn pri" data-group="${esc(r.group.name)}">New folder "${esc(r.group.name)}" for all ${r.group.count} files</button><button class="btn" data-apply="${esc(r.group.name)}">Existing folder for all ${r.group.count}...</button>` : ""}<button class="btn" data-other="${i}">Other folder...</button><button class="btn" data-skip="${i}">Skip</button></div></div>`).join("");
+  document.querySelectorAll(".sug").forEach(b => b.onclick = e => { e.stopPropagation(); file(+b.dataset.i, +b.dataset.k); });
+  document.querySelectorAll("[data-other]").forEach(b => b.onclick = e => { e.stopPropagation(); other(+b.dataset.other); });
+  document.querySelectorAll("[data-group]").forEach(b => b.onclick = async e => { e.stopPropagation(); const res = await api.create_group(b.dataset.group, null);
+    if (!res.ok) return; results = await api.results_list(); render(); toast(`Made ${short(res.folder)} and filed ${res.moved} files`, {batch: res.batch}); });
+  document.querySelectorAll("[data-apply]").forEach(b => b.onclick = async e => { e.stopPropagation(); const res = await api.apply_group(b.dataset.apply, null);
+    if (!res.ok) return; results = await api.results_list(); render(); toast(`Filed ${res.moved} files in ${short(res.folder)}`, {batch: res.batch}); });
+  document.querySelectorAll("[data-skip]").forEach(b => b.onclick = e => { e.stopPropagation(); skip(+b.dataset.skip); });
+  document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => api.open_path(b.dataset.open));
+  document.querySelectorAll(".card").forEach(c => c.onclick = () => { sel = +c.dataset.i; render(); });
+}
+async function file(i, k){ const r = shown()[i], s = r && r.suggestions[k]; if (!s) return;
+  const res = await api.accept(r.path, s.folder, k); if (!res.ok) return toast("Not moved: " + res.why);
+  results = results.filter(x => x.path !== r.path); render(); offerRest(r, s.folder, {msg: `Filed ${r.name} in ${s.rel}`, undo: {id: res.id}}); }
+async function other(i){ const r = shown()[i]; const res = await api.other_folder(r.path); if (!res.ok) { if (res.why !== "cancelled") toast("Not moved: " + res.why); return; }
+  results = results.filter(x => x.path !== r.path); render(); offerRest(r, res.dst.replace(/[\\/][^\\/]+$/, ""), {msg: `Filed ${r.name} in ${short(res.dst)}`, undo: {id: res.id}}); }
+async function skip(i){ const r = shown()[i]; await api.skip(r.path); results = results.filter(x => x.path !== r.path); render(); }
+document.addEventListener("keydown", e => { if ($("inbox").hidden || e.target.tagName === "SELECT") return; const n = shown().length; if (!n) return;
+  if (e.key === "ArrowDown") { sel = Math.min(n - 1, sel + 1); render(); e.preventDefault(); }
+  else if (e.key === "ArrowUp") { sel = Math.max(0, sel - 1); render(); e.preventDefault(); }
+  else if (["1","2","3"].includes(e.key)) file(sel, +e.key - 1);
+  else if (e.key.toLowerCase() === "o") other(sel); else if (e.key.toLowerCase() === "s") skip(sel);
+  const c = document.querySelector(".card.sel"); c && c.scrollIntoView({block: "nearest"}); });
+
+async function loadHistory(){ const h = await api.history();
+  $("hist").innerHTML = h.map(m => `<tr class="${m.undone ? "undone" : ""}"><td>${esc(m.when)}</td><td>${esc(m.name)}</td><td>${esc(short(m.dst))}</td>
+    <td>${m.undone ? "undone" : `<button class="btn" data-u="${m.id}">Undo</button>`}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">No moves yet.</td></tr>`;
+  document.querySelectorAll("[data-u]").forEach(b => b.onclick = async () => { await api.undo(+b.dataset.u, null); loadHistory(); }); }
+$("undoLast").onclick = async () => { await api.undo(null, null); loadHistory(); };
+
+function drawSettings(){ ["inboxes","roots","exclude"].forEach(k => { $(k).innerHTML = cfg[k].map((p, i) => `<div><span>${esc(p)}</span><button class="x" data-k="${k}" data-i="${i}">Remove</button></div>`).join("") || `<div class="hint">None yet.</div>`; });
+  document.querySelectorAll(".x").forEach(b => b.onclick = () => { cfg[b.dataset.k].splice(+b.dataset.i, 1); drawSettings(); });
+  $("depth").value = cfg.max_depth; }
+document.querySelectorAll("[data-add]").forEach(b => b.onclick = async () => { const p = await api.pick_folder(); if (p && !cfg[b.dataset.add].includes(p)) { cfg[b.dataset.add].push(p); drawSettings(); } });
+$("save").onclick = async () => { cfg.max_depth = +$("depth").value; info = await api.save_settings(cfg); cfg = info.settings; drawSettings();
+  await api.start_index(); poll(async () => { info = await api.init(); }); };
+$("selftest").onclick = async () => { await api.start_selftest(); poll(); };
+
+window.addEventListener("pywebviewready", async () => { api = window.pywebview.api; info = await api.init(); cfg = info.settings;
+  $("ver").textContent = "v" + info.version; $("home").textContent = `Index and move log are kept in ${info.home}. Last index: ${info.indexed_at || "never"} (${info.indexed_files} files, ${info.indexed_folders} folders).`;
+  drawSettings(); if (!cfg.roots.length || !info.indexed_files) { tab("settings"); $("idx").textContent = "Add your project roots, then Save and index."; } });
+</script></body></html>

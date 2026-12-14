@@ -1,0 +1,91 @@
+name: Build PF Desktop Tools Setup
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["suite/**", "autofiler-app/**", "dpdp_scanner/**", "scripts/build_exe.ps1", ".github/workflows/build-suite.yml"]
+  workflow_dispatch:
+
+jobs:
+  setup:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+          pip install -r autofiler-app/requirements.txt
+      - name: Versions
+        shell: pwsh
+        run: |
+          $s = python -c "import dpdp_scanner; print(dpdp_scanner.__version__)"
+          Push-Location autofiler-app; $a = python -c "import autofiler; print(autofiler.__version__)"; Pop-Location
+          $l = python -c "import sys; sys.path.insert(0,'suite'); import launcher; print(launcher.__version__)"
+          "SVER=$s" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "AVER=$a" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "LVER=$l" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Output "scanner $s, autofiler $a, launcher $l"
+      - name: Build DPDP scanner (shared script)
+        shell: pwsh
+        run: ./scripts/build_exe.ps1 -Version $env:SVER
+      - name: Build AutoFiler
+        working-directory: autofiler-app
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name AutoFiler-v${{ env.AVER }} --collect-all webview --add-data "autofiler/ui;autofiler/ui" run_gui.py
+          pyinstaller --noconfirm --onefile --console --name autofiler-cli-v${{ env.AVER }} run_cli.py
+          pyinstaller --noconfirm --onefile --windowed --name PF-Cleanup-v${{ env.AVER }} --collect-all webview --add-data "autofiler/ui;autofiler/ui" run_cleanup.py
+      - name: Build launcher
+        run: pyinstaller --noconfirm --onefile --windowed --name PF-Desktop-Tools --collect-all webview --add-data "suite/ui;ui" suite/launcher.py
+      - name: OCR pack (Tesseract, English + Hindi fast)
+        shell: pwsh
+        run: |
+          choco install tesseract --no-progress -y
+          New-Item -ItemType Directory -Force suite/stage/ocr | Out-Null
+          Copy-Item -Recurse "C:\Program Files\Tesseract-OCR\*" suite/stage/ocr/
+          $td = "suite/stage/ocr/tessdata"
+          Get-ChildItem $td -Filter *.traineddata | Where-Object { $_.Name -notin @("eng.traineddata","osd.traineddata") } | Remove-Item
+          Remove-Item -Recurse -Force "$td/script" -ErrorAction SilentlyContinue
+          Invoke-WebRequest https://github.com/tesseract-ocr/tessdata_fast/raw/main/hin.traineddata -OutFile "$td/hin.traineddata"
+          Invoke-WebRequest https://github.com/tesseract-ocr/tessdata_fast/raw/main/eng.traineddata -OutFile "$td/eng.traineddata"
+          Get-ChildItem suite/stage/ocr -Include *.html,*.pdf -Recurse | Remove-Item -ErrorAction SilentlyContinue
+      - name: Stage
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force suite/stage/launcher, suite/stage/dpdp-scanner, suite/stage/autofiler, suite/stage/cleanup | Out-Null
+          Copy-Item dist/PF-Desktop-Tools.exe suite/stage/launcher/
+          Copy-Item dist/DPDP-Scanner-v$env:SVER.exe, dist/dpdp-scan-v$env:SVER.exe, config.example.json, docs/USER-GUIDE.md suite/stage/dpdp-scanner/
+          Copy-Item autofiler-app/dist/AutoFiler-v$env:AVER.exe, autofiler-app/dist/autofiler-cli-v$env:AVER.exe, autofiler-app/README.md suite/stage/autofiler/
+          Copy-Item autofiler-app/dist/PF-Cleanup-v$env:AVER.exe suite/stage/cleanup/
+      - name: Build Setup
+        shell: pwsh
+        working-directory: suite
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+            if (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") { $env:PATH += ";C:\Program Files (x86)\Inno Setup 6" }
+            else { choco install innosetup --no-progress -y; $env:PATH += ";C:\Program Files (x86)\Inno Setup 6" }
+          }
+          iscc /DSuiteVer=$env:LVER /DScannerVer=$env:SVER /DAutoFilerVer=$env:AVER installer.iss
+          Get-ChildItem out | Select-Object Name, Length
+      - name: Smoke test install, launcher, component removal
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem suite/out/*.exe | Select-Object -First 1).FullName
+          $dir = "$env:RUNNER_TEMP\PFTools"
+          Start-Process -Wait -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=$dir", "/TYPE=full"
+          Start-Process -Wait -FilePath "$dir\PF-Desktop-Tools.exe" -ArgumentList "--selftest", "$PWD\l1.txt"
+          $t = Get-Content -Raw l1.txt; Write-Output $t
+          if ($t -notmatch "ui: yes" -or $t -notmatch "dpdp-scanner: yes" -or $t -notmatch "autofiler: yes" -or $t -notmatch "cleanup: yes") { Write-Error "full install incomplete"; exit 1 }
+          if (-not (Test-Path "$dir\tools\dpdp-scanner\tesseract\tesseract.exe")) { Write-Error "OCR missing"; exit 1 }
+          & "$dir\tools\dpdp-scanner\dpdp-scan-v$($env:SVER).exe" selftest
+          Start-Process -Wait -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=$dir", "/COMPONENTS=launcher,autofiler"
+          Start-Process -Wait -FilePath "$dir\PF-Desktop-Tools.exe" -ArgumentList "--selftest", "$PWD\l2.txt"
+          $t2 = Get-Content -Raw l2.txt; Write-Output $t2
+          if ($t2 -notmatch "dpdp-scanner: no" -or $t2 -notmatch "cleanup: no" -or $t2 -notmatch "autofiler: yes") { Write-Error "unticking a tool did not remove it"; exit 1 }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PF-Desktop-Tools-Setup-${{ env.LVER }}
+          path: suite/out/*.exe

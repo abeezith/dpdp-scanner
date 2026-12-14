@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PF Desktop Tools</title>
+<style>
+:root{--navy:#0B1F3A;--teal:#0E8C7E;--teal2:#d8f0ec;--line:#dde3ea;--quiet:#5b6b7f}
+*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:#f4f6f9;color:var(--navy)}
+header{background:var(--navy);color:#fff;padding:18px 24px}header h1{margin:0;font-size:19px;font-weight:600}header p{margin:4px 0 0;color:#b9c6d8;font-size:13px}
+main{padding:20px 24px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.tile{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:8px;min-height:190px}
+.tile h2{margin:0;font-size:16px}.tile p{margin:0;color:var(--quiet);font-size:13px;flex:1}
+.tag{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--teal2);color:var(--teal);align-self:flex-start}
+.tag.off{background:#eceff3;color:var(--quiet)}
+button{border:0;border-radius:6px;padding:9px 14px;font-size:14px;cursor:pointer;background:var(--teal);color:#fff;align-self:flex-start}
+button:disabled{background:#c8d0da;cursor:default}
+.tile.missing{opacity:.7}
+footer{padding:0 24px 18px;color:var(--quiet);font-size:12px}footer a{color:var(--teal);cursor:pointer}
+</style></head><body>
+<header><h1>PF Desktop Tools</h1><p>Everything runs on this laptop. Nothing is sent anywhere unless you choose to.</p></header>
+<main id="tiles"></main>
+<footer id="foot"></footer>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+window.addEventListener("pywebviewready", async () => {
+  const api = window.pywebview.api, info = await api.init();
+  document.getElementById("tiles").innerHTML = info.tools.map(t => `<div class="tile ${t.installed ? "" : "missing"}">
+    <h2>${esc(t.name)}</h2><span class="tag ${t.installed ? "" : "off"}">${t.installed ? "Installed v" + esc(t.version) : "Not installed"}</span>
+    ${t.extra_label ? `<span class="tag ${t.extra_on ? "" : "off"}">${esc(t.extra_label)}: ${t.extra_on ? "on" : "not installed"}</span>` : ""}
+    <p>${esc(t.blurb)}</p>
+    <button data-id="${esc(t.id)}" ${t.installed ? "" : "disabled"}>${t.installed ? "Open" : "Add with Setup"}</button></div>`).join("");
+  document.querySelectorAll("button[data-id]").forEach(b => b.onclick = async () => { b.textContent = "Opening..."; await api.launch(b.dataset.id); setTimeout(() => b.textContent = "Open", 2500); });
+  document.getElementById("foot").innerHTML = `Launcher v${esc(info.version)} · To add or remove a tool, run the Setup file again and tick or untick it, or use <a id="mod">Windows Apps settings</a>.`;
+  document.getElementById("mod").onclick = () => api.modify();
+});
+</script></body></html>

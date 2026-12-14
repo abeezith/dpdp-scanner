@@ -1,0 +1,15 @@
+[project]
+name = "autofiler"
+version = "0.3.0"
+description = "Suggests the right project folder for each downloaded file. Offline, Windows."
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[project.scripts]
+autofiler = "autofiler.cli:main"
+
+[tool.setuptools]
+packages = ["autofiler"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
