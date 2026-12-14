@@ -8,7 +8,7 @@ import threading
 import time
 import uuid
 
-from . import __version__, index, mover, report
+from . import __version__, dupes, index, mover, report
 from . import settings as st
 from .model import Item, Model, new_folder_ideas
 
@@ -108,6 +108,15 @@ class Api:
                 self.job["done"] = n
                 self.job["msg"] = os.path.basename(p)
             new_folder_ideas(out, m)
+            self.job["msg"] = "checking for duplicates"
+            dup = dupes.find(self.con, paths)
+            for r in out:
+                if r["path"] in dup:
+                    copies = dup[r["path"]]
+                    inbox_copies = [q for q in copies if q in dup]
+                    r["duplicates"] = copies
+                    # among identical inbox copies one stays; elsewhere-filed copies mean this one is spare
+                    r["spare"] = (len(copies) > len(inbox_copies)) or dupes.keeper([r["path"]] + inbox_copies) != r["path"]
             self.results = out
             self.job["msg"] = f"{len(out)} files in your inbox"
         return self._run("suggest", work)
@@ -160,6 +169,37 @@ class Api:
         safe = "".join(c for c in name if c not in '<>:"/\\|?*').strip() or "New project"
         folder = os.path.join(parent, safe)
         os.makedirs(folder, exist_ok=True)
+        return self._move_group(name, folder)
+
+    def apply_group(self, name: str, folder: str | None = None):
+        """File every inbox file of a group into an EXISTING folder (picked, or given)."""
+        folder = folder or self.pick_folder()
+        if not folder:
+            return {"ok": False, "why": "cancelled"}
+        return self._move_group(name, folder)
+
+    def group_left(self, name: str) -> int:
+        return sum(1 for r in self.results if r.get("group", {}).get("name") == name)
+
+    def move_spares(self):
+        """Move spare duplicate copies into a 'Duplicates (AutoFiler)' folder in their inbox. Nothing is deleted."""
+        batch = uuid.uuid4().hex[:10]
+        moved, failed = 0, []
+        for r in [r for r in self.results if r.get("spare")]:
+            box = os.path.join(os.path.dirname(r["path"]), "Duplicates (AutoFiler)")
+            os.makedirs(box, exist_ok=True)
+            try:
+                res = mover.move(self.con, r["path"], box, batch=batch, rank=-3)
+            except (mover.MoveError, OSError):
+                res = None
+            if res:
+                moved += 1
+                self.results = [x for x in self.results if x["path"] != r["path"]]
+            else:
+                failed.append(r["name"])
+        return {"ok": True, "moved": moved, "failed": failed, "batch": batch}
+
+    def _move_group(self, name: str, folder: str):
         batch = uuid.uuid4().hex[:10]
         moved, failed = 0, []
         for r in [r for r in self.results if r.get("group", {}).get("name") == name]:

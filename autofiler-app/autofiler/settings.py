@@ -9,12 +9,16 @@ DEFAULTS = {
     "inboxes": [],          # folders where downloads pile up (top-level files only)
     "roots": [],            # folders that hold project folders
     "exclude": [],          # folder paths never suggested or indexed
-    "max_depth": 3,         # project folders up to this many levels below a root
+    "max_depth": 3,         # project folders up to this many levels below a root (1 to 6)
     "max_text_mb": 25,      # larger files are matched by name and source only
 }
 
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "$recycle.bin",
-             "system volume information", ".idea", ".vscode", "_claude_review"}
+             "system volume information", ".idea", ".vscode", "_claude_review",
+             # system folders, so a whole drive (C:\\ or E:\\) can be a root
+             "windows", "program files", "program files (x86)", "programdata", "appdata",
+             "$windows.~bt", "$windows.~ws", "recovery", "msocache", "perflogs", "intel", "amd",
+             "nvidia", "onedrivetemp", "config.msi", "duplicates (autofiler)"}
 
 
 def home() -> str:

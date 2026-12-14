@@ -24,7 +24,7 @@ def main(argv=None) -> int:
     s.add_argument("--inbox", action="append", default=[])
     s.add_argument("--root", action="append", default=[])
     s.add_argument("--exclude", action="append", default=[])
-    s.add_argument("--depth", type=int)
+    s.add_argument("--depth", type=int, choices=range(1, 7))
     i = sub.add_parser("index", help="index the project folders")
     i.add_argument("--no-text", action="store_true", help="names and sites only (faster)")
     sub.add_parser("census", help="what is in the inbox")
@@ -95,6 +95,11 @@ def main(argv=None) -> int:
             print(f"  {n}/{len(paths)}", end="\r")
         from .model import new_folder_ideas
         new_folder_ideas(results, model)
+        from . import dupes
+        dup = dupes.find(con, paths)
+        for r in results:
+            if r["path"] in dup:
+                r["duplicates"] = dup[r["path"]]
         sites = [r["site"] for r in results]
         stt = None if a.no_selftest else model.self_test(300)
         out = report.write(results, a.out or os.path.join(st.home(), "reports"), stt, report.census(paths, sites))

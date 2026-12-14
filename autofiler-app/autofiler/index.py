@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS moves(
   id INTEGER PRIMARY KEY AUTOINCREMENT, batch TEXT, ts REAL, src TEXT, dst TEXT, folder TEXT,
   stem TEXT, site TEXT, chosen_rank INTEGER, undone INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS hashes(path TEXT PRIMARY KEY, size INTEGER, mtime REAL, sha TEXT);
+CREATE INDEX IF NOT EXISTS files_size ON files(size);
 """
 
 SKIP_FILES = {"desktop.ini", "thumbs.db", ".ds_store"}

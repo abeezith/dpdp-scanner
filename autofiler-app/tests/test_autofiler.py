@@ -186,3 +186,65 @@ def test_create_group_moves_all(env, tmp_path):
     assert out["moved"] == 3 and len(os.listdir(env["root"] / "MEDHA")) == 3
     assert all(x["ok"] for x in api.undo(None, out["batch"]))
     assert len(list(env["inbox"].glob("MEDHA_*"))) == 3
+
+
+def _suggest(api):
+    import time as _t
+    api.start_suggest()
+    while api.status()["busy"]:
+        _t.sleep(0.05)
+    assert not api.status()["error"], api.status()["error"]
+
+
+def test_apply_group_to_existing_folder(env):
+    from autofiler.webui import Api
+    for n in ("MEDHA_a.mp4", "MEDHA_b.mp4", "MEDHA_c.mp4", "MEDHA_d.mp4"):
+        (env["inbox"] / n).write_bytes(n.encode())
+    api = Api()
+    _suggest(api)
+    target = str(env["root"] / "EAG Course")
+    first = next(r for r in api.results_list() if r["name"] == "MEDHA_a.mp4")
+    assert api.accept(first["path"], target, -1)["ok"]
+    assert api.group_left("MEDHA") == 3
+    out = api.apply_group("MEDHA", target)
+    assert out["moved"] == 3 and api.group_left("MEDHA") == 0
+    assert len(list((env["root"] / "EAG Course").glob("MEDHA_*"))) == 4
+
+
+def test_duplicates_with_other_names(env):
+    from autofiler import dupes
+    from autofiler.webui import Api
+    (env["inbox"] / "ASHA claims (1).txt").write_text("ASHA incentive payment claims Siwan district", encoding="utf-8")
+    (env["inbox"] / "report_final.pdf").write_bytes(b"%PDF same bytes")
+    (env["inbox"] / "report_final (1).pdf").write_bytes(b"%PDF same bytes")
+    (env["inbox"] / "other.pdf").write_bytes(b"%PDF diff bytes")
+    found = dupes.find(env["con"], index.inbox_files(env["cfg"]))
+    names = {os.path.basename(k): [os.path.basename(x) for x in v] for k, v in found.items()}
+    assert names["ASHA claims (1).txt"] == ["ASHA incentive claims.txt"]  # already filed in a project
+    assert names["report_final.pdf"] == ["report_final (1).pdf"]
+    assert "other.pdf" not in names
+    api = Api()
+    _suggest(api)
+    spare = {r["name"] for r in api.results_list() if r.get("spare")}
+    assert spare == {"ASHA claims (1).txt", "report_final (1).pdf"}
+    out = api.move_spares()
+    assert out["moved"] == 2 and (env["inbox"] / "report_final.pdf").exists()
+    assert len(os.listdir(env["inbox"] / "Duplicates (AutoFiler)")) == 2
+    assert all(x["ok"] for x in api.undo(None, out["batch"]))
+
+
+def test_deep_folders_and_drive_root(env, tmp_path):
+    deep = env["root"] / "A" / "B" / "C" / "D" / "Siwan Deep Five"
+    deep.mkdir(parents=True)
+    for k in range(3):
+        (deep / f"zeta_plan_{k}.txt").write_text("zeta plan", encoding="utf-8")
+    (env["root"] / "Windows" / "System32").mkdir(parents=True)
+    (env["root"] / "Windows" / "System32" / "zeta_plan.dll").write_text("x")
+    cfg = dict(env["cfg"], max_depth=5)
+    index.build(env["con"], cfg)
+    m = Model(env["con"])
+    assert any(p.endswith("Siwan Deep Five") for p in m.folders)
+    assert not any("Windows" in p for p in m.folders)
+    f = env["inbox"] / "zeta_plan_9.txt"
+    f.write_text("zeta plan", encoding="utf-8")
+    assert m.score(Item.from_path(str(f)))["suggestions"][0]["folder"].endswith("Siwan Deep Five")

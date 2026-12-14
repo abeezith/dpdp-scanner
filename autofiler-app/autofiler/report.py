@@ -16,12 +16,12 @@ def write(results: list[dict], out_dir: str, selftest: dict | None = None, censu
     csv_path = os.path.join(out_dir, f"autofiler-dryrun-{stamp}.csv")
     with open(csv_path, "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.writer(fh)
-        w.writerow(["file", "band", "confidence", "site", "choice 1", "why 1", "choice 2", "choice 3", "new folder idea", "right folder (fill in)"])
+        w.writerow(["file", "band", "confidence", "site", "choice 1", "why 1", "choice 2", "choice 3", "new folder idea", "duplicate of", "right folder (fill in)"])
         for r in results:
             s = r["suggestions"]
             w.writerow([r["name"], r["band"], r["confidence"], r["site"],
                         s[0]["folder"] if s else "", "; ".join(s[0]["reasons"]) if s else "",
-                        s[1]["folder"] if len(s) > 1 else "", s[2]["folder"] if len(s) > 2 else "", r.get("group", {}).get("name", ""), ""])
+                        s[1]["folder"] if len(s) > 1 else "", s[2]["folder"] if len(s) > 2 else "", r.get("group", {}).get("name", ""), " | ".join(r.get("duplicates", [])), ""])
     bands = Counter(r["band"] for r in results)
     e = html.escape
     rows = []
