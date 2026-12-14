@@ -16,12 +16,12 @@ def write(results: list[dict], out_dir: str, selftest: dict | None = None, censu
     csv_path = os.path.join(out_dir, f"autofiler-dryrun-{stamp}.csv")
     with open(csv_path, "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.writer(fh)
-        w.writerow(["file", "band", "confidence", "site", "choice 1", "why 1", "choice 2", "choice 3", "right folder (fill in)"])
+        w.writerow(["file", "band", "confidence", "site", "choice 1", "why 1", "choice 2", "choice 3", "new folder idea", "right folder (fill in)"])
         for r in results:
             s = r["suggestions"]
             w.writerow([r["name"], r["band"], r["confidence"], r["site"],
                         s[0]["folder"] if s else "", "; ".join(s[0]["reasons"]) if s else "",
-                        s[1]["folder"] if len(s) > 1 else "", s[2]["folder"] if len(s) > 2 else "", ""])
+                        s[1]["folder"] if len(s) > 1 else "", s[2]["folder"] if len(s) > 2 else "", r.get("group", {}).get("name", ""), ""])
     bands = Counter(r["band"] for r in results)
     e = html.escape
     rows = []
@@ -30,8 +30,18 @@ def write(results: list[dict], out_dir: str, selftest: dict | None = None, censu
         chips = "".join(
             f"<div class='sg'><b>{i + 1}. {e(x['rel'])}</b> <span class='sc'>{x['score']:.2f}</span>"
             f"<div class='why'>{e('; '.join(x['reasons']))}</div></div>" for i, x in enumerate(s)) or "<i>no match</i>"
+        if r.get("group"):
+            chips += f"<div class='sg'><b>New folder: {e(r['group']['name'])}</b> <span class='sc'>{r['group']['count']} files</span></div>"
         rows.append(f"<tr><td class='fn'>{e(r['name'])}<div class='why'>{e(r['site'] or '')}</div></td>"
                     f"<td><span class='band {r['band'].replace(' ', '')}'>{r['band']}</span></td><td>{chips}</td></tr>")
+    groups = {}
+    for r in results:
+        if r.get("group"):
+            groups[r["group"]["name"]] = r["group"]["count"]
+    grp = ""
+    if groups:
+        grp = ("<div class='card'><h2>New project folders suggested</h2><p>" + ", ".join(
+            f"<b>{e(k)}</b> ({v} files)" for k, v in sorted(groups.items(), key=lambda kv: -kv[1])) + "</p></div>")
     st_html = ""
     if selftest:
         st_html = (f"<div class='card'><h2>Self-test on your project folders</h2><p>{selftest['tested']} files hidden one at a time: "
@@ -49,7 +59,7 @@ table{{border-collapse:collapse;width:100%;background:#fff}}td,th{{border-bottom
 <h1>AutoFiler dry run, {time.strftime('%d %b %Y %H:%M')} (v{__version__})</h1>
 <p>Nothing was moved. {len(results)} files: {bands['Sure']} sure, {bands['Maybe']} maybe, {bands['Not sure']} not sure.
 The CSV next to this page has a blank column to mark the right folder, which becomes your golden set.</p>
-{st_html}{cen}<table><tr><th>File</th><th>Band</th><th>Suggested folders</th></tr>{''.join(rows)}</table>"""
+{grp}{st_html}{cen}<table><tr><th>File</th><th>Band</th><th>Suggested folders</th></tr>{''.join(rows)}</table>"""
     html_path = os.path.join(out_dir, f"autofiler-dryrun-{stamp}.html")
     with open(html_path, "w", encoding="utf-8") as fh:
         fh.write(page)

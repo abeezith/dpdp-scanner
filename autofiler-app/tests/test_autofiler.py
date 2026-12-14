@@ -158,3 +158,31 @@ def test_window_api_flow(env):
     assert out["ok"] and not f.exists()
     assert api.undo(out["id"], None)[0]["ok"] and f.exists()
     assert api.init()["indexed_files"] == 10
+
+
+def test_new_folder_ideas(env):
+    from autofiler.model import new_folder_ideas
+    m = Model(env["con"])
+    for n in ("MEDHA_Film_v2.mp4", "MEDHA_Audio_Test.mp3", "MEDHA Cinematic Final.mp4", "Tarang_BRD.docx", "random.bin",
+              "FutureLabs_WO003.docx", "FutureLabs_Addendum.docx", "KEF_FutureLabs_Signed.pdf"):
+        (env["inbox"] / n).write_bytes(b"")
+    res = [m.score(Item.from_path(p)) for p in index.inbox_files(env["cfg"])]
+    groups = new_folder_ideas(res, m)
+    assert groups["medha"] == {"name": "MEDHA", "count": 3}
+    assert groups["futurelabs"] == {"name": "FutureLabs", "count": 3}
+    assert sum(1 for r in res if r.get("group")) == 6
+
+
+def test_create_group_moves_all(env, tmp_path):
+    import time as _t
+    from autofiler.webui import Api
+    for n in ("MEDHA_a.mp4", "MEDHA_b.mp4", "MEDHA_c.mp4"):
+        (env["inbox"] / n).write_bytes(b"")
+    api = Api()
+    api.start_suggest()
+    while api.status()["busy"]:
+        _t.sleep(0.05)
+    out = api.create_group("MEDHA", str(env["root"]))
+    assert out["moved"] == 3 and len(os.listdir(env["root"] / "MEDHA")) == 3
+    assert all(x["ok"] for x in api.undo(None, out["batch"]))
+    assert len(list(env["inbox"].glob("MEDHA_*"))) == 3

@@ -93,6 +93,8 @@ def main(argv=None) -> int:
         for n, p in enumerate(paths, 1):
             results.append(model.score(Item.from_path(p)))
             print(f"  {n}/{len(paths)}", end="\r")
+        from .model import new_folder_ideas
+        new_folder_ideas(results, model)
         sites = [r["site"] for r in results]
         stt = None if a.no_selftest else model.self_test(300)
         out = report.write(results, a.out or os.path.join(st.home(), "reports"), stt, report.census(paths, sites))

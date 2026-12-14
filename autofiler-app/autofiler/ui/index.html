@@ -99,10 +99,12 @@ function render(){
   $("list").innerHTML = list.map((r, i) => `<div class="card ${i === sel ? "sel" : ""}" data-i="${i}">
     <div class="top"><span class="fname" data-open="${esc(r.path)}">${esc(r.name)}</span>
     <span class="meta">${r.size_kb} KB · ${r.age_days} days old${r.site ? " · from " + esc(r.site) : ""}</span><span class="pill ${r.band.replace(" ", "")}">${r.band}</span></div>
-    <div class="sugs">${r.suggestions.map((s, k) => `<button class="sug" data-i="${i}" data-k="${k}"><span class="k">${k + 1}</span><b>${esc(s.rel)}</b><small>${esc(s.reasons.join("; "))}</small></button>`).join("") || `<span class="meta">No match yet. Use Other folder; it will learn from it.</span>`}</div>
-    <div class="acts"><button class="btn" data-other="${i}">Other folder...</button><button class="btn" data-skip="${i}">Skip</button></div></div>`).join("");
+    <div class="sugs">${r.suggestions.map((s, k) => `<button class="sug" data-i="${i}" data-k="${k}"><span class="k">${k + 1}</span><b>${esc(s.rel)}</b><small>${esc(s.reasons.join("; "))}</small></button>`).join("") || `<span class="meta">No good match in your project folders yet.${r.group ? " Looks like a new project:" : " Use Other folder; it will learn from it."}</span>`}</div>
+    <div class="acts">${r.group ? `<button class="btn pri" data-group="${esc(r.group.name)}">New folder "${esc(r.group.name)}" for all ${r.group.count} files</button>` : ""}<button class="btn" data-other="${i}">Other folder...</button><button class="btn" data-skip="${i}">Skip</button></div></div>`).join("");
   document.querySelectorAll(".sug").forEach(b => b.onclick = e => { e.stopPropagation(); file(+b.dataset.i, +b.dataset.k); });
   document.querySelectorAll("[data-other]").forEach(b => b.onclick = e => { e.stopPropagation(); other(+b.dataset.other); });
+  document.querySelectorAll("[data-group]").forEach(b => b.onclick = async e => { e.stopPropagation(); const res = await api.create_group(b.dataset.group, null);
+    if (!res.ok) return; results = await api.results_list(); render(); toast(`Made ${short(res.folder)} and filed ${res.moved} files`, {batch: res.batch}); });
   document.querySelectorAll("[data-skip]").forEach(b => b.onclick = e => { e.stopPropagation(); skip(+b.dataset.skip); });
   document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => api.open_path(b.dataset.open));
   document.querySelectorAll(".card").forEach(c => c.onclick = () => { sel = +c.dataset.i; render(); });

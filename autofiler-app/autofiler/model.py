@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 
 from .reader import read_text
 from .source import download_source
-from .textutil import name_tokens, stem_key, text_terms, words
+from .textutil import STOP, name_tokens, stem_key, text_terms, words
 
 W_NAME, W_PATH, W_TEXT, W_SITE, W_LEARN, W_RECENT = 0.30, 0.25, 0.25, 0.30, 0.45, 0.05
 SURE, MAYBE = 0.75, 0.45
@@ -234,7 +234,7 @@ class Model:
             if s_text > 0.12 and th:
                 reasons.append("similar words inside (" + ", ".join(th) + ")")
             if not reasons:
-                reasons.append("weak match")
+                continue  # nothing worth showing; a guess with no reason is noise
             results.append({"folder": p, "rel": f.rel, "root": f.root, "score": round(min(total, 1.0), 3),
                             "reasons": reasons,
                             "parts": {"name": round(s_name, 3), "path": round(s_path, 3), "text": round(s_text, 3),
@@ -272,6 +272,65 @@ class Model:
                 "bands": {b: {"files": bands[b], "right_first": round(100 * band_ok[b] / bands[b], 1) if bands[b] else 0}
                           for b in ("Sure", "Maybe", "Not sure")},
                 "misses": misses}
+
+
+GROUP_STOP = set("""
+audio video film final test draft signed revised clear fixed complete version series part new old
+narrated cinematic animated timed synchronised synchronized script node tts web full copy main
+report data list template review addendum drive onedrive profile deck note notes
+glance checklist status tracker sections assessment autosaved placeholders tagged concise simplified outcome based
+""".split())
+
+
+def new_folder_ideas(results: list[dict], model: "Model | None" = None, min_files: int = 3) -> dict[str, dict]:
+    """Group inbox files that share a distinctive name word (e.g. 25 files named MEDHA_*)
+    into proposed new project folders. Adds r["group"] to each grouped result."""
+    known = set()
+    if model is not None:
+        for f in model.folders.values():
+            known |= f.path_toks
+    import re as _re
+
+    def gtoks(name: str) -> list[str]:  # no CamelCase split here: FutureLabs stays one word
+        stem = name.rsplit(".", 1)[0]
+        out = []
+        for w in _re.findall(r"[a-z]+|[\u0900-\u097F]+", stem.lower()):
+            if len(w) >= 3 and w not in GROUP_STOP and w not in STOP and w not in out:
+                out.append(w)
+        return out
+    toks_of = {r["path"]: gtoks(r["name"]) for r in results}
+    freq = Counter(t for ts in toks_of.values() for t in set(ts))
+    ranked = [t for t, c in freq.most_common() if c >= min_files and t not in known]
+    owner: dict[str, str] = {}
+    for r in results:
+        top = r["suggestions"][0]["score"] if r["suggestions"] else 0.0
+        if top >= 0.3:
+            continue  # already has a good home
+        for t in ranked:
+            if t in toks_of[r["path"]]:
+                owner[r["path"]] = t
+                break
+    sizes = Counter(owner.values())
+    groups = {}
+    for r in results:
+        t = owner.get(r["path"])
+        if not t or sizes[t] < min_files:
+            continue
+        if t not in groups:
+            groups[t] = {"name": _display(t, [x["name"] for x in results if owner.get(x["path"]) == t]),
+                         "count": sizes[t]}
+        r["group"] = groups[t]
+    return groups
+
+
+def _display(tok: str, names: list[str]) -> str:
+    """The word as it is usually written in the file names (MEDHA, FutureLabs, Tarang)."""
+    import re as _re
+    seen = Counter()
+    for n in names:
+        for m in _re.finditer(_re.escape(tok), n, flags=_re.IGNORECASE):
+            seen[n[m.start():m.end()]] += 1
+    return seen.most_common(1)[0][0] if seen else tok.title()
 
 
 def confidence(best: list) -> float:

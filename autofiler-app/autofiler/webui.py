@@ -10,7 +10,7 @@ import uuid
 
 from . import __version__, index, mover, report
 from . import settings as st
-from .model import Item, Model
+from .model import Item, Model, new_folder_ideas
 
 
 def _open(path: str):
@@ -107,6 +107,7 @@ class Api:
                 out.append(r)
                 self.job["done"] = n
                 self.job["msg"] = os.path.basename(p)
+            new_folder_ideas(out, m)
             self.results = out
             self.job["msg"] = f"{len(out)} files in your inbox"
         return self._run("suggest", work)
@@ -150,6 +151,24 @@ class Api:
         if not folder:
             return {"ok": False, "why": "cancelled"}
         return self.accept(path, folder, rank=-1)
+
+    def create_group(self, name: str, parent: str | None = None):
+        """Make a new project folder and file every inbox file of that group into it."""
+        parent = parent or self.pick_folder()
+        if not parent:
+            return {"ok": False, "why": "cancelled"}
+        safe = "".join(c for c in name if c not in '<>:"/\\|?*').strip() or "New project"
+        folder = os.path.join(parent, safe)
+        os.makedirs(folder, exist_ok=True)
+        batch = uuid.uuid4().hex[:10]
+        moved, failed = 0, []
+        for r in [r for r in self.results if r.get("group", {}).get("name") == name]:
+            res = self.accept(r["path"], folder, -2, batch)
+            if res["ok"]:
+                moved += 1
+            else:
+                failed.append({"name": r["name"], "why": res["why"]})
+        return {"ok": True, "folder": folder, "moved": moved, "failed": failed, "batch": batch}
 
     def skip(self, path: str):
         self.results = [r for r in self.results if r["path"] != path]
