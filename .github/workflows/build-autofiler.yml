@@ -1,0 +1,65 @@
+name: Build AutoFiler
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["autofiler-app/**", ".github/workflows/build-autofiler.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: autofiler-app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Tests
+        run: python -m pytest -q
+      - name: Version
+        shell: pwsh
+        run: |
+          $v = python -c "import autofiler; print(autofiler.__version__)"
+          "VER=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name AutoFiler-v${{ env.VER }} --collect-all webview --add-data "autofiler/ui;autofiler/ui" run_gui.py
+          pyinstaller --noconfirm --onefile --console --name autofiler-cli-v${{ env.VER }} run_cli.py
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath ./dist/AutoFiler-v$env:VER.exe -ArgumentList "--selftest", "$PWD\gui-selftest.txt"
+          $g = Get-Content -Raw gui-selftest.txt; Write-Output $g
+          if ($g -notmatch "webview: yes" -or $g -notmatch "ui: yes") { Write-Error "GUI exe is missing parts"; exit 1 }
+          $cli = "./dist/autofiler-cli-v$($env:VER).exe"
+          New-Item -ItemType Directory -Force smoke/Projects/Siwan, smoke/Projects/Course, smoke/Inbox | Out-Null
+          Set-Content smoke/Projects/Siwan/Siwan_ANC_Oct.txt "ANC register Siwan ASHA"
+          Set-Content smoke/Projects/Siwan/Siwan_ANC_Sep.txt "ANC register Siwan pregnant"
+          Set-Content smoke/Projects/Course/week3.txt "agents course notes"
+          Set-Content smoke/Inbox/Siwan_ANC_Nov.txt "ANC register Siwan"
+          & $cli --home smoke/home setup --inbox "$PWD\smoke\Inbox" --root "$PWD\smoke\Projects"
+          & $cli --home smoke/home index
+          & $cli --home smoke/home suggest --out smoke/out
+          $csv = Get-Content -Raw (Get-ChildItem smoke/out -Filter *.csv | Select-Object -First 1).FullName
+          Write-Output $csv
+          if ($csv -notmatch "Siwan_ANC_Nov.txt,[^,]*,[^,]*,[^,]*,[^,]*Projects\\Siwan") { Write-Error "wrong suggestion"; exit 1 }
+          & $cli --home smoke/home move "$PWD\smoke\Inbox\Siwan_ANC_Nov.txt" "$PWD\smoke\Projects\Siwan"
+          & $cli --home smoke/home undo
+          if (-not (Test-Path smoke/Inbox/Siwan_ANC_Nov.txt)) { Write-Error "undo failed"; exit 1 }
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pkg | Out-Null
+          Copy-Item dist/*.exe, README.md pkg/
+          Compress-Archive -Path pkg/* -DestinationPath AutoFiler-v$env:VER-win64.zip -Force
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AutoFiler-v${{ env.VER }}-win64
+          path: autofiler-app/AutoFiler-v${{ env.VER }}-win64.zip

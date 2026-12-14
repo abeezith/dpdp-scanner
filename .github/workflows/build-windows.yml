@@ -4,6 +4,7 @@ on:
   push:
     branches: ["**"]
     tags: ["v*"]
+    paths-ignore: ["autofiler-app/**", ".github/workflows/build-autofiler.yml"]
   pull_request:
   workflow_dispatch:
 
