@@ -3,7 +3,7 @@ name: Build PF Desktop Tools Setup
 on:
   push:
     branches: ["**"]
-    paths: ["suite/**", "autofiler-app/**", "dpdp_scanner/**", ".github/workflows/build-suite.yml"]
+    paths: ["suite/**", "autofiler-app/**", "dpdp_scanner/**", "scripts/build_exe.ps1", ".github/workflows/build-suite.yml"]
   workflow_dispatch:
 
 jobs:
@@ -29,10 +29,9 @@ jobs:
           "AVER=$a" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "LVER=$l" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Output "scanner $s, autofiler $a, launcher $l"
-      - name: Build DPDP scanner (same flags as build-windows.yml)
-        run: |
-          pyinstaller --noconfirm --onefile --windowed --name DPDP-Scanner-v${{ env.SVER }} --collect-data docx --collect-data pptx --collect-data sv_ttk --collect-all webview --add-data "dpdp_scanner/models;dpdp_scanner/models" --add-data "dpdp_scanner/ui;dpdp_scanner/ui" run_gui.py
-          pyinstaller --noconfirm --onefile --console --name dpdp-scan-v${{ env.SVER }} --collect-data docx --collect-data pptx --add-data "dpdp_scanner/models;dpdp_scanner/models" run_cli.py
+      - name: Build DPDP scanner (shared script)
+        shell: pwsh
+        run: ./scripts/build_exe.ps1 -Version $env:SVER
       - name: Build AutoFiler
         working-directory: autofiler-app
         run: |
